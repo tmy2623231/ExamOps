@@ -5,6 +5,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,16 +19,18 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: true
       # Self-checks do not connect to PostgreSQL, but DI requires a syntactically valid connection string.
       EXAMOPS_DB_CONNECTION: "Host=127.0.0.1;Port=5432;Database=examops_ci;Username=examops_ci;Password=offline-check-only;SSL Mode=Disable"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore
         run: dotnet restore ExamOps.sln
@@ -40,7 +43,3 @@ jobs:
 
       - name: Import parser check
         run: dotnet run --no-build --configuration Release --project ExamOps.csproj -- --import-parser-check
-Array.from(document.querySelectorAll('span')).find(e=>e.textContent==='Commit changes...').parentElement.outerHTML
-Array.from(document.querySelectorAll('span')).find(e=>e.textContent.includes('Commit changes')).parentElement.outerHTML
-Array.from(document.querySelectorAll('[data-component=ButtonLabel]')).map(e=>e.textContent)
-console.log('probe', document.title, document.querySelectorAll('*').length)
