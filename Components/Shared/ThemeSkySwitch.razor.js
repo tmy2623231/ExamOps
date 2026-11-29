@@ -1,64 +1,64 @@
 /* Lucian UX/UI Prompt #021 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#021 */
 const cleanups = new WeakMap();
 
-function readTheme() {
+function getTheme() {
+  if (window.examopsTheme && typeof window.examopsTheme.get === "function") {
+    return window.examopsTheme.get();
+  }
   try {
     const saved = localStorage.getItem("examops-theme");
     if (saved === "dark" || saved === "light") return saved;
   } catch {}
-  const attr = document.documentElement.getAttribute("data-theme");
-  if (attr === "dark" || attr === "light") return attr;
-  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
 
-function applyTheme(dark, persist) {
-  const theme = dark ? "dark" : "light";
-  window.__examopsTheme = theme;
-  if (persist) {
-    try { localStorage.setItem("examops-theme", theme); } catch {}
+function toggleGlobalTheme() {
+  if (window.examopsTheme && typeof window.examopsTheme.toggle === "function") {
+    return window.examopsTheme.toggle();
   }
-  document.documentElement.setAttribute("data-theme", theme);
-  window.dispatchEvent(new CustomEvent("examops-theme-changed", { detail: { dark } }));
+  const next = getTheme() === "dark" ? "light" : "dark";
+  try { localStorage.setItem("examops-theme", next); } catch {}
+  document.documentElement.setAttribute("data-theme", next);
+  window.dispatchEvent(new CustomEvent("examops-theme-changed", { detail: { theme: next, dark: next === "dark" } }));
+  return next;
 }
 
-export function init(root) {
-  if (!root) return;
+export function init(root, dotNetRef) {
+  if (!root) return false;
+  dispose(root);
   const sw = root.querySelector(".u021-sw");
-  if (!sw) return;
+  if (!sw) return false;
 
-  const sync = () => {
-    const theme = readTheme();
-    window.__examopsTheme = theme;
-    if (document.documentElement.getAttribute("data-theme") !== theme) {
-      document.documentElement.setAttribute("data-theme", theme);
-    }
-    const isNight = theme === "dark";
+  const sync = (notifyDotNet) => {
+    const isNight = getTheme() === "dark";
     root.classList.toggle("is-night", isNight);
     sw.setAttribute("aria-checked", String(isNight));
+    if (notifyDotNet && dotNetRef) {
+      dotNetRef.invokeMethodAsync("OnThemeChanged", isNight).catch(() => {});
+    }
+    return isNight;
   };
 
   const onClick = () => {
-    const nextNight = readTheme() !== "dark";
-    applyTheme(nextNight, true);
-    sync();
+    toggleGlobalTheme();
+    sync(true);
   };
 
-  const onExternal = () => sync();
+  const onExternal = () => sync(true);
 
   sw.addEventListener("click", onClick);
   window.addEventListener("examops-theme-changed", onExternal);
-  window.addEventListener("storage", onExternal);
-  sync();
 
   cleanups.set(root, () => {
     sw.removeEventListener("click", onClick);
     window.removeEventListener("examops-theme-changed", onExternal);
-    window.removeEventListener("storage", onExternal);
   });
+
+  return sync(false);
 }
 
 export function toggleTheme() {
-  applyTheme(readTheme() !== "dark", true);
+  toggleGlobalTheme();
 }
 
 export function dispose(root) {

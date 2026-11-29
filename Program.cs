@@ -115,6 +115,7 @@ app.UseStaticFiles();
 app.UseAntiforgery();
 app.UseRateLimiter();
 
+app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapControllers();
 app.MapPost("/logout", async (HttpContext httpContext, [FromForm] string? __RequestVerificationToken) =>

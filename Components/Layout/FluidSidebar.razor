@@ -84,6 +84,7 @@
     private bool _railCollapsed;
     private bool _needsHighlightSync;
     private string _currentPath = "/";
+    private string? _activeHref;
     private string _roleSummary = "SQL-first · v1.1.0";
     private List<NavGroup> _groups = [];
     private readonly HashSet<string> _expandedGroups = new(StringComparer.Ordinal);
@@ -94,6 +95,7 @@
         _currentPath = NormalizePath(Navigation.Uri);
         await CurrentUser.LoadAsync();
         BuildMenu();
+        ResolveActiveHref();
         ExpandActiveGroup();
     }
 
@@ -208,23 +210,47 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    private async void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        _currentPath = NormalizePath(e.Location);
-        var activeGroup = _groups.FirstOrDefault(g => !g.AlwaysOpen && g.Items.Any(IsActive));
-        if (activeGroup is not null)
-            _expandedGroups.Add(activeGroup.Key);
-        _needsHighlightSync = true;
-        _ = InvokeAsync(StateHasChanged);
+        if (_disposed) return;
+        try
+        {
+            _currentPath = NormalizePath(e.Location);
+            ResolveActiveHref();
+            var activeGroup = _groups.FirstOrDefault(g => !g.AlwaysOpen && g.Items.Any(IsActive));
+            if (activeGroup is not null)
+                _expandedGroups.Add(activeGroup.Key);
+            _needsHighlightSync = true;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void ResolveActiveHref()
+    {
+        // 最长前缀唯一匹配：例如 /content/questions/import 精确命中“批量导入”，绝不误命中“题目管理”(/content/questions)。
+        string? best = null;
+        var bestLen = -1;
+        foreach (var item in _groups.SelectMany(g => g.Items))
+        {
+            if (string.Equals(_currentPath, item.Href, StringComparison.OrdinalIgnoreCase))
+            {
+                _activeHref = item.Href;
+                return;
+            }
+            if (!item.Exact
+                && _currentPath.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase)
+                && item.Href.Length > bestLen)
+            {
+                best = item.Href;
+                bestLen = item.Href.Length;
+            }
+        }
+        _activeHref = best;
     }
 
     private bool IsActive(NavItem item)
-    {
-        if (item.Exact)
-            return string.Equals(_currentPath, item.Href, StringComparison.OrdinalIgnoreCase);
-        return _currentPath.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
-            || _currentPath.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase);
-    }
+        => _activeHref is not null && string.Equals(item.Href, _activeHref, StringComparison.OrdinalIgnoreCase);
 
     private static string NormalizePath(string uri)
     {

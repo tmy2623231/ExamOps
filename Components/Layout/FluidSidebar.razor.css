@@ -91,10 +91,10 @@
 .u040-hl::before {
   content: "";
   position: absolute;
-  left: -12px;
+  left: 0;
   top: 9px;
   bottom: 9px;
-  width: 4px;
+  width: 3.5px;
   border-radius: 0 4px 4px 0;
   background: var(--ux-grad);
 }

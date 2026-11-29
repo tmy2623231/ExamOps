@@ -9,37 +9,69 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=@ExamOps.Infra.StaticAssets.Version" />
     <script>
         (function () {
+            var KEY = 'examops-theme';
             function resolveTheme() {
                 try {
-                    var saved = localStorage.getItem('examops-theme');
+                    var saved = localStorage.getItem(KEY);
                     if (saved === 'dark' || saved === 'light') return saved;
                 } catch (e) { }
                 return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
             }
-            function enforceTheme() {
-                var theme = resolveTheme();
-                window.__examopsTheme = theme;
-                if (document.documentElement.getAttribute('data-theme') !== theme) {
-                    document.documentElement.setAttribute('data-theme', theme);
+            var current = resolveTheme();
+            var syncing = false;
+            function syncSwitches(theme) {
+                var dark = theme === 'dark';
+                var roots = document.querySelectorAll('.u021-compact');
+                for (var i = 0; i < roots.length; i++) {
+                    roots[i].classList.toggle('is-night', dark);
+                    var btn = roots[i].querySelector('.u021-sw');
+                    if (btn) btn.setAttribute('aria-checked', String(dark));
                 }
             }
-            enforceTheme();
+            function apply(theme, persist, notify) {
+                current = theme === 'dark' ? 'dark' : 'light';
+                if (persist) {
+                    try { localStorage.setItem(KEY, current); } catch (e) { }
+                }
+                syncing = true;
+                try {
+                    if (document.documentElement.getAttribute('data-theme') !== current) {
+                        document.documentElement.setAttribute('data-theme', current);
+                    }
+                    syncSwitches(current);
+                } finally {
+                    syncing = false;
+                }
+                if (notify) {
+                    window.dispatchEvent(new CustomEvent('examops-theme-changed', { detail: { theme: current, dark: current === 'dark' } }));
+                }
+                return current;
+            }
+            window.examopsTheme = {
+                get: function () { return current; },
+                set: function (theme) { return apply(theme, true, true); },
+                toggle: function () { return apply(current === 'dark' ? 'light' : 'dark', true, true); },
+                sync: function () { return apply(resolveTheme(), false, false); }
+            };
+            apply(current, false, false);
             try {
                 new MutationObserver(function () {
-                    var desired = window.__examopsTheme || resolveTheme();
-                    if (document.documentElement.getAttribute('data-theme') !== desired) {
-                        document.documentElement.setAttribute('data-theme', desired);
+                    if (syncing) return;
+                    if (document.documentElement.getAttribute('data-theme') !== current) {
+                        apply(current, false, false);
                     }
                 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
             } catch (e) { }
             window.addEventListener('DOMContentLoaded', function () {
-                enforceTheme();
+                apply(resolveTheme(), false, false);
                 if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
                     window.Blazor.addEventListener('enhancedload', function () {
-                        enforceTheme();
-                        window.dispatchEvent(new CustomEvent('examops-theme-changed', { detail: { dark: window.__examopsTheme === 'dark' } }));
+                        apply(resolveTheme(), false, true);
                     });
                 }
+            });
+            window.addEventListener('storage', function (e) {
+                if (e.key === KEY) apply(resolveTheme(), false, true);
             });
         })();
     </script>
@@ -53,6 +85,6 @@
 </head>
 <body>
     <Routes />
-    <script src="_framework/blazor.web.js"></script>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 </html>
