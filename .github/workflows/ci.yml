@@ -40,3 +40,7 @@ jobs:
 
       - name: Import parser check
         run: dotnet run --no-build --configuration Release --project ExamOps.csproj -- --import-parser-check
+Array.from(document.querySelectorAll('span')).find(e=>e.textContent==='Commit changes...').parentElement.outerHTML
+Array.from(document.querySelectorAll('span')).find(e=>e.textContent.includes('Commit changes')).parentElement.outerHTML
+Array.from(document.querySelectorAll('[data-component=ButtonLabel]')).map(e=>e.textContent)
+console.log('probe', document.title, document.querySelectorAll('*').length)
