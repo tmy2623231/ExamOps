@@ -49,8 +49,8 @@
             <div>
                 @foreach (var section in _detail.Paper.Sections)
                 {
-                    <section aria-labelledby="section-@section.SectionId">
-                        <h2 id="section-@section.SectionId">@section.Title</h2>
+                    <section aria-labelledby="section-@(section.SectionId)">
+                        <h2 id="section-@(section.SectionId)">@(section.Title)</h2>
                         @foreach (var question in section.Questions)
                         {
                             <article class="card exam-question-card" id="q-@question.QuestionVersionId">
