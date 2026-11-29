@@ -1,0 +1,63 @@
+<!-- Lucian UX/UI Prompt #175 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#175 -->
+@rendermode InteractiveServer
+
+<section class="ux u175 card" aria-label="@Title">
+    <div class="u175-head">
+        <div>
+            <h2 class="card-title">@Title</h2>
+            <p class="field-hint u175-sub">对比各部门参考完成率与全员覆盖率</p>
+        </div>
+        <button type="button" class="u175-norm" aria-pressed="@(_countView ? "true" : "false")" @onclick="ToggleView">
+            @(_countView ? "切回百分比" : "看绝对人次")
+        </button>
+    </div>
+
+    <div class="u175-legend">
+        <span><i class="u175-dot-a"></i>参考完成率</span>
+        <span><i class="u175-dot-b"></i>部门覆盖率</span>
+    </div>
+
+    @if (Items.Count == 0)
+    {
+        <EmptyState Title="暂无部门考务数据" Description="创建部门并下发考试安排后，此处将实时展示各部门对比进度。" IconName="building" />
+    }
+    else
+    {
+        <div class="u175-compare">
+            @foreach (var item in Items)
+            {
+                var maxCount = Math.Max(1, Items.Max(x => Math.Max(x.MemberCount, x.AssignedCount)));
+                var posA = _countView
+                    ? Math.Min(100, (int)Math.Round(item.CompletedCount * 100.0 / maxCount))
+                    : item.CompletionPct;
+                var posB = _countView
+                    ? Math.Min(100, (int)Math.Round(item.AssignedCount * 100.0 / maxCount))
+                    : item.CoveragePct;
+
+                <div class="u175-metric">
+                    <div class="u175-title">
+                        <strong>@item.DepartmentName</strong>
+                        <small>@item.MemberCount 名成员</small>
+                    </div>
+                    <div class="u175-rail" aria-hidden="true">
+                        <i class="u175-dot a" style="--pos:@(posA)%"></i>
+                        <i class="u175-dot b" style="--pos:@(posB)%"></i>
+                    </div>
+                    <div class="u175-values">
+                        <span class="va">完成 @(_countView ? $"{item.CompletedCount} 人次" : $"{item.CompletionPct}%")</span>
+                        <span class="vb">覆盖 @(_countView ? $"{item.AssignedCount} 人次" : $"{item.CoveragePct}%")</span>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "各部门考务覆盖与完成率对比";
+    [Parameter] public IReadOnlyList<DashboardDeptRailItem> Items { get; set; } = [];
+
+    private bool _countView;
+
+    private void ToggleView() => _countView = !_countView;
+}

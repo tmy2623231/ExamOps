@@ -39,6 +39,47 @@ public sealed record DashboardSeriesDto(
     string Unit,
     IReadOnlyList<DashboardChartPoint> Points);
 
+public sealed record DashboardRadarItem(
+    string Key,
+    string Title,
+    string Subtitle,
+    int Count,
+    string Tone,
+    string Href);
+
+public sealed record DashboardDeptRailItem(
+    long DepartmentId,
+    string DepartmentName,
+    int MemberCount,
+    int AssignedCount,
+    int CompletedCount,
+    int CompletionPct,
+    int CoveragePct);
+
+public sealed record DashboardAuditTimelineItem(
+    long Id,
+    string Action,
+    string Label,
+    string ActorName,
+    string EntityLabel,
+    DateTime CreatedAtUtc,
+    string Tone);
+
+public sealed record DashboardMeterSegment(
+    string Key,
+    string Label,
+    int Count,
+    string ShareText,
+    string CssKey);
+
+public sealed record DashboardSystemPulseDto(
+    string SchemaVersion,
+    bool DbHealthy,
+    int OutboxPendingCount,
+    int OutboxDeliveredCount,
+    int TodayAuditCount,
+    int ActiveDepartmentCount);
+
 public sealed record DashboardOverviewDto(
     string DisplayName,
     IReadOnlyList<string> RoleNames,
@@ -50,6 +91,11 @@ public sealed record DashboardOverviewDto(
     IReadOnlyList<MyExamRow> MyExams,
     IReadOnlyList<DashboardSeriesDto> LineSeries,
     IReadOnlyList<DashboardSeriesDto> BarSeries,
+    IReadOnlyList<DashboardRadarItem> RadarItems,
+    IReadOnlyList<DashboardDeptRailItem> DepartmentRails,
+    IReadOnlyList<DashboardAuditTimelineItem> AuditTimeline,
+    IReadOnlyList<DashboardMeterSegment> QuestionMeterSegments,
+    DashboardSystemPulseDto SystemPulse,
     bool CanQuickPublish,
     bool CanManageDepartments,
     bool CanImportQuestions,

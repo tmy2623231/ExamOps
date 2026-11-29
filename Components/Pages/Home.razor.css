@@ -156,6 +156,99 @@
 .dash-pipeline__steps strong { display: block; font-size: var(--text-sm); color: var(--color-ink); }
 .dash-pipeline__steps small { display: block; font-size: 11px; color: var(--color-ink-3); margin-top: 2px; line-height: 1.35; }
 
+/* 平台运行健康与队列脉搏 */
+.dash-pulse__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; }
+.dash-pulse__title { display: flex; align-items: center; gap: 10px; }
+.dash-live-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 55%, transparent);
+  animation: dashPulse 2s ease-out infinite;
+}
+@keyframes dashPulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 55%, transparent); }
+  70% { box-shadow: 0 0 0 8px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.dash-pulse__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.dash-pulse__cell {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  display: grid;
+  gap: 4px;
+}
+.dash-pulse__cell small { font-size: 11px; color: var(--color-ink-3); font-weight: 600; }
+.dash-pulse__cell strong { font-size: var(--text-base); color: var(--color-ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* 待办与风险预警雷达 */
+.dash-radar__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.dash-radar__ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-success-soft) 55%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-success) 25%, transparent);
+}
+.dash-radar__ok strong { display: block; font-size: var(--text-sm); color: var(--color-ink); }
+.dash-radar__ok small { display: block; font-size: 11.5px; color: var(--color-ink-2); margin-top: 2px; }
+.dash-radar__list { display: grid; gap: var(--space-2); }
+.dash-radar__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--dur-fast), transform var(--dur-fast);
+}
+.dash-radar__item:hover { border-color: var(--color-primary); transform: translateX(2px); }
+.dash-radar__item strong { display: block; font-size: var(--text-sm); color: var(--color-ink); }
+.dash-radar__item small { display: block; font-size: 11.5px; color: var(--color-ink-3); margin-top: 2px; }
+
+/* 实时考务与安全审计流 */
+.dash-timeline__head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--space-4); }
+.dash-timeline__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; position: relative; }
+.dash-timeline__list::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 8px;
+  bottom: 8px;
+  width: 1.5px;
+  background: var(--color-border);
+}
+.dash-timeline__item { position: relative; display: flex; align-items: flex-start; gap: 12px; padding-left: 2px; }
+.dash-timeline__dot {
+  position: relative;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--color-ink-3);
+  box-shadow: 0 0 0 3px var(--color-surface);
+}
+.dash-timeline__dot--success { background: var(--color-success); }
+.dash-timeline__dot--info { background: var(--color-secondary); }
+.dash-timeline__dot--warning { background: var(--color-warning); }
+.dash-timeline__body { flex: 1; min-width: 0; }
+.dash-timeline__top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dash-timeline__top strong { font-size: 13px; color: var(--color-ink); font-weight: 700; }
+.dash-timeline__top time { font-size: 11px; color: var(--color-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-timeline__body small { display: block; font-size: 11.5px; color: var(--color-ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .dash-skeleton { display: grid; gap: var(--space-6); }
 .dash-skel-hero { height: 128px; }
 .dash-skel-kpi { height: 120px; }
@@ -168,11 +261,13 @@
   .dash-charts-grid { grid-template-columns: 1fr; }
   .dash-bento-masonry { grid-template-columns: 1fr; }
   .dash-pipeline__steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-pulse__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .dash-hero { flex-direction: column; align-items: flex-start; padding: var(--space-4); }
   .dash-kpi-grid { grid-template-columns: 1fr; }
   .dash-quick-grid { grid-template-columns: 1fr; }
   .dash-pipeline__steps { grid-template-columns: 1fr; }
+  .dash-pulse__grid { grid-template-columns: 1fr; }
   .dash-list-row { flex-direction: column; align-items: flex-start; padding: var(--space-4); }
 }

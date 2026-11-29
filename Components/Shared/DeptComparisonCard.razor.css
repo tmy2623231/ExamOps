@@ -1,0 +1,89 @@
+/* Lucian UX/UI Prompt #175 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#175 */
+.u175 {
+  width: 100%;
+  max-width: 100%;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--ux-surface);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.u175-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.u175-sub { margin: 2px 0 0; }
+.u175-norm {
+  border: 1px solid var(--ux-line-2);
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  padding: 6px 12px;
+  border-radius: 10px;
+  min-height: 34px;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 0.2s, border-color 0.2s, transform 0.3s var(--ux-ease);
+}
+.u175-norm:hover { background: var(--ux-surface-3); }
+.u175-norm[aria-pressed="true"] {
+  background: var(--ux-accent-soft);
+  border-color: var(--ux-accent);
+  color: var(--ux-accent);
+}
+.u175-norm:active { transform: scale(0.97); }
+
+.u175-legend {
+  display: flex;
+  gap: 18px;
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 12px;
+}
+.u175-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.u175-dot-a { background: var(--ux-accent); }
+.u175-dot-b { background: var(--ux-mint); }
+
+.u175-compare { margin-top: 14px; display: grid; gap: 14px; }
+.u175-metric { display: grid; gap: 8px; }
+.u175-title { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.u175-title strong { color: var(--ux-ink); font-weight: 700; }
+.u175-title small { color: var(--ux-ink-3); font-size: 11.5px; }
+
+.u175-rail {
+  height: 6px;
+  background: var(--ux-surface-3);
+  position: relative;
+  border-radius: 999px;
+}
+.u175-dot {
+  position: absolute;
+  top: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  left: var(--pos, 0%);
+  box-shadow: 0 0 0 3px var(--ux-surface);
+  transition: left 0.7s var(--ux-spring);
+  transform: translateX(-50%);
+}
+.u175-dot.a { background: var(--ux-accent); z-index: 2; }
+.u175-dot.b { background: var(--ux-mint); z-index: 1; }
+
+.u175-values {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ux-ink-2);
+  font-variant-numeric: tabular-nums;
+}

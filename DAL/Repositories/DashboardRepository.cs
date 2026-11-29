@@ -167,4 +167,78 @@ public sealed class DashboardRepository
                       select att.SubmittedAt!.Value)
             .ToListAsync();
     }
+
+    public async Task<IReadOnlyList<DashboardDeptRailItem>> GetDepartmentRailsAsync(
+        ExamDbContext db, IReadOnlyList<long>? departmentIds, int limit = 5)
+    {
+        var depts = await db.Departments.AsNoTracking()
+            .Where(d => d.IsActive && (departmentIds == null || departmentIds.Contains(d.Id)))
+            .OrderBy(d => d.SortOrder).ThenBy(d => d.Id)
+            .Select(d => new { d.Id, d.Name })
+            .Take(limit)
+            .ToListAsync();
+        if (depts.Count == 0) return [];
+
+        var deptIdList = depts.Select(d => d.Id).ToArray();
+        var memberCounts = await db.Users.AsNoTracking()
+            .Where(u => u.Status == "Active" && u.PrimaryDepartmentId != null && deptIdList.Contains(u.PrimaryDepartmentId.Value))
+            .GroupBy(u => u.PrimaryDepartmentId!.Value)
+            .Select(g => new { DeptId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.DeptId, x => x.Count);
+
+        var assignCounts = await db.ExamAssignments.AsNoTracking()
+            .Where(a => a.RevokedAt == null && deptIdList.Contains(a.DepartmentIdSnapshot))
+            .GroupBy(a => a.DepartmentIdSnapshot)
+            .Select(g => new { DeptId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.DeptId, x => x.Count);
+
+        var completedCounts = await (from a in db.ExamAssignments.AsNoTracking()
+                                     join att in db.ExamAttempts.AsNoTracking() on a.Id equals att.AssignmentId
+                                     where a.RevokedAt == null && deptIdList.Contains(a.DepartmentIdSnapshot)
+                                           && att.SubmittedAt != null && att.Status != "Voided"
+                                     select new { a.DepartmentIdSnapshot, a.Id })
+            .Distinct()
+            .GroupBy(x => x.DepartmentIdSnapshot)
+            .Select(g => new { DeptId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.DeptId, x => x.Count);
+
+        return depts.Select(d =>
+        {
+            var members = memberCounts.GetValueOrDefault(d.Id);
+            var assigned = assignCounts.GetValueOrDefault(d.Id);
+            var completed = completedCounts.GetValueOrDefault(d.Id);
+            var completionPct = assigned > 0 ? Math.Min(100, (int)Math.Round(completed * 100.0 / assigned)) : 0;
+            var coveragePct = members > 0 ? Math.Min(100, (int)Math.Round(assigned * 100.0 / members)) : 0;
+            return new DashboardDeptRailItem(d.Id, d.Name, members, assigned, completed, completionPct, coveragePct);
+        }).ToList();
+    }
+
+    public async Task<IReadOnlyList<(long Id, string Action, string ActorRole, string? ActorName, string EntityType, long? EntityId, DateTime CreatedAt)>> GetRecentAuditEventsAsync(
+        ExamDbContext db, int limit = 6)
+        => await (from ev in db.AuditEvents.AsNoTracking()
+                  join u in db.Users.AsNoTracking() on ev.ActorId equals u.Id into users
+                  from u in users.DefaultIfEmpty()
+                  orderby ev.CreatedAt descending, ev.Id descending
+                  select new ValueTuple<long, string, string, string?, string, long?, DateTime>(
+                      ev.Id, ev.Action, ev.ActorRole ?? "User", u != null ? u.DisplayName : null, ev.EntityType, ev.EntityId, ev.CreatedAt))
+            .Take(limit)
+            .ToListAsync();
+
+    public async Task<DashboardSystemPulseDto> GetSystemPulseAsync(ExamDbContext db, DateTime todayStartUtc)
+    {
+        var schemaVersion = await db.Database
+            .SqlQueryRaw<string>("SELECT schema_version AS \"Value\" FROM schema_meta WHERE id = 1")
+            .FirstOrDefaultAsync() ?? "1.1.0";
+
+        var outboxPending = await db.OutboxMessages.AsNoTracking()
+            .CountAsync(x => x.Status == "Pending" || x.Status == "Processing");
+        var outboxSent = await db.OutboxMessages.AsNoTracking()
+            .CountAsync(x => x.Status == "Sent");
+        var todayAudits = await db.AuditEvents.AsNoTracking()
+            .CountAsync(x => x.CreatedAt >= todayStartUtc);
+        var activeDepts = await db.Departments.AsNoTracking()
+            .CountAsync(x => x.IsActive);
+
+        return new DashboardSystemPulseDto(schemaVersion, true, outboxPending, outboxSent, todayAudits, activeDepts);
+    }
 }

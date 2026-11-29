@@ -279,9 +279,86 @@ else
                     </ol>
                 </section>
             }
+
+            @if (_data.DepartmentRails.Count > 0)
+            {
+                <div class="stagger-in">
+                    <DeptComparisonCard Title="各部门考务覆盖与完成率对比" Items="_data.DepartmentRails" />
+                </div>
+            }
+
+            <section class="dash-pulse card card-body stagger-in" aria-label="平台运行健康与队列脉搏">
+                <div class="dash-pulse__head">
+                    <div class="dash-pulse__title">
+                        <span class="dash-live-dot" aria-hidden="true"></span>
+                        <h2 class="card-title">平台运行健康与队列脉搏</h2>
+                    </div>
+                    <span class="badge badge-success">Schema v@_data.SystemPulse.SchemaVersion</span>
+                </div>
+                <div class="dash-pulse__grid">
+                    <div class="dash-pulse__cell">
+                        <small>PostgreSQL 数据库</small>
+                        <strong>@(_data.SystemPulse.DbHealthy ? "连通正常" : "异常")</strong>
+                    </div>
+                    <div class="dash-pulse__cell">
+                        <small>Outbox 待消费 / 已投递</small>
+                        <strong>@_data.SystemPulse.OutboxPendingCount / @_data.SystemPulse.OutboxDeliveredCount</strong>
+                    </div>
+                    <div class="dash-pulse__cell">
+                        <small>今日安全审计事件</small>
+                        <strong>@_data.SystemPulse.TodayAuditCount 条</strong>
+                    </div>
+                    <div class="dash-pulse__cell">
+                        <small>活跃组织部门</small>
+                        <strong>@_data.SystemPulse.ActiveDepartmentCount 个</strong>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <aside class="dash-col-side">
+            @if (_data.ExamMetrics is not null || _data.QuestionMetrics is not null)
+            {
+                <section class="dash-radar card card-body stagger-in" aria-label="待办与风险预警雷达">
+                    <div class="dash-radar__head">
+                        <h2 class="card-title">待办与风险预警雷达</h2>
+                        @if (_data.RadarItems.Count == 0)
+                        {
+                            <span class="badge badge-success">全链路健康</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-warning">@_data.RadarItems.Count 项待关注</span>
+                        }
+                    </div>
+                    @if (_data.RadarItems.Count == 0)
+                    {
+                        <div class="dash-radar__ok">
+                            <span class="dash-live-dot" aria-hidden="true"></span>
+                            <div>
+                                <strong>当前无积压复核或待办预警</strong>
+                                <small>考试进度、自动评分与成绩快照均处于正常状态。</small>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="dash-radar__list">
+                            @foreach (var item in _data.RadarItems)
+                            {
+                                <a class="dash-radar__item dash-radar__item--@item.Tone" href="@item.Href">
+                                    <div>
+                                        <strong>@item.Title</strong>
+                                        <small>@item.Subtitle</small>
+                                    </div>
+                                    <span class="badge badge-@item.Tone">@item.Count</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
             <section class="card card-body stagger-in" aria-label="快捷入口与运维工具">
                 <div class="dash-side-head">
                     <h2 class="card-title">高频操作直达</h2>
@@ -333,11 +410,43 @@ else
                 </div>
             </section>
 
+            @if (_data.QuestionMeterSegments.Count > 0)
+            {
+                <div class="stagger-in">
+                    <SegmentedMeterCard Title="题库健康度与题型水位" TotalPublished="@(_data.QuestionMetrics?.PublishedQuestionCount ?? 0)" Segments="_data.QuestionMeterSegments" />
+                </div>
+            }
+
             @if (_donutSlices.Count > 0)
             {
                 <div class="stagger-in">
                     <DonutChartCard Subtitle="@_donutSubtitle" Title="@_donutTitle" Unit="@_donutUnit" Slices="_donutSlices" />
                 </div>
+            }
+
+            @if (_data.AuditTimeline.Count > 0)
+            {
+                <section class="dash-timeline card card-body stagger-in" aria-label="实时考务与安全审计流">
+                    <div class="dash-timeline__head">
+                        <h2 class="card-title">实时考务与安全审计流</h2>
+                        <span class="field-hint">最近 @_data.AuditTimeline.Count 条</span>
+                    </div>
+                    <ol class="dash-timeline__list">
+                        @foreach (var ev in _data.AuditTimeline)
+                        {
+                            <li class="dash-timeline__item">
+                                <span class="dash-timeline__dot dash-timeline__dot--@ev.Tone" aria-hidden="true"></span>
+                                <div class="dash-timeline__body">
+                                    <div class="dash-timeline__top">
+                                        <strong>@ev.Label</strong>
+                                        <time>@TimeFormat.Display(ev.CreatedAtUtc)</time>
+                                    </div>
+                                    <small>@ev.ActorName · @ev.EntityLabel</small>
+                                </div>
+                            </li>
+                        }
+                    </ol>
+                </section>
             }
         </aside>
     </div>

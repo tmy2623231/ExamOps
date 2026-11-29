@@ -57,8 +57,27 @@ public sealed class DashboardService(
         }
 
         var localToday = TimeFormat.ToLocal(clock.UtcNow).Date;
+        var todayStartUtc = clock.UtcNow.Date;
         var localDates = submissionDates.Select(d => TimeFormat.ToLocal(d).Date).ToList();
         var (lineSeries, barSeries) = BuildChartSeries(localToday, localDates, recentTasks, questionMetrics, examMetrics);
+
+        IReadOnlyList<DashboardDeptRailItem> deptRails = [];
+        if (!isCandidateOnly && currentUser.HasAnyPermission(Permissions.DepartmentRead, Permissions.ExamTaskRead))
+        {
+            var deptScope = await scope.GetAccessibleDepartmentIdsAsync(Permissions.DepartmentRead);
+            deptRails = await dashboard.GetDepartmentRailsAsync(uow.Db, deptScope);
+        }
+
+        IReadOnlyList<DashboardAuditTimelineItem> auditTimeline = [];
+        if (!isCandidateOnly)
+        {
+            var rawAudits = await dashboard.GetRecentAuditEventsAsync(uow.Db);
+            auditTimeline = rawAudits.Select(MapAuditTimeline).ToList();
+        }
+
+        var radarItems = BuildRadarItems(examMetrics, questionMetrics, recentTasks);
+        var questionMeterSegments = BuildQuestionMeterSegments(questionMetrics);
+        var systemPulse = await dashboard.GetSystemPulseAsync(uow.Db, todayStartUtc);
 
         return new DashboardOverviewDto(
             currentUser.DisplayName ?? currentUser.Username ?? "用户",
@@ -71,12 +90,79 @@ public sealed class DashboardService(
             myExams,
             lineSeries,
             barSeries,
+            radarItems,
+            deptRails,
+            auditTimeline,
+            questionMeterSegments,
+            systemPulse,
             currentUser.HasPermission(Permissions.ExamTaskCreate),
             currentUser.HasPermission(Permissions.DepartmentCreate),
             currentUser.HasPermission(Permissions.QuestionImport),
             currentUser.HasPermission(Permissions.ExamAttemptRead),
             currentUser.HasPermission(Permissions.ExamResultPublish),
             currentUser.HasPermission(Permissions.ReportRead));
+    }
+
+    private static IReadOnlyList<DashboardRadarItem> BuildRadarItems(
+        DashboardExamMetrics? exam,
+        DashboardQuestionMetrics? questions,
+        IReadOnlyList<DashboardTaskItem> recentTasks)
+    {
+        var items = new List<DashboardRadarItem>();
+        if (exam is not null)
+        {
+            if (exam.PendingReviewCount > 0)
+                items.Add(new("review", "待复核异常答卷", "存在判分异议或格式异常需人工确认", exam.PendingReviewCount, "warning", "/exams/reviews"));
+            if (exam.ClosedUnpublishedCount > 0)
+                items.Add(new("release", "已关考待公布成绩", "考试已结束，等待生成正式成绩快照", exam.ClosedUnpublishedCount, "info", "/exams/publication"));
+            var activeUnfinished = recentTasks.Count(t => t.Status == "Published" && t.AssignmentCount > t.CompletedCount);
+            if (activeUnfinished > 0)
+                items.Add(new("urge", "进行中考试待催考", "仍有考生未完成作答，可查看未考名单", activeUnfinished, "info", "/exams/assignments"));
+        }
+        if (questions is not null && questions.DraftQuestionCount > 0)
+        {
+            items.Add(new("draft-q", "题库待发布草稿题", "发布后即可用于快速组卷与随机抽题", questions.DraftQuestionCount, "warning", "/content/questions"));
+        }
+        return items;
+    }
+
+    private static IReadOnlyList<DashboardMeterSegment> BuildQuestionMeterSegments(DashboardQuestionMetrics? q)
+    {
+        if (q is null) return [];
+        var total = q.SingleChoiceCount + q.MultipleChoiceCount + q.TrueFalseCount + q.DraftQuestionCount;
+        var targetPool = Math.Max(total, 50);
+        var gap = Math.Max(0, targetPool - total);
+        static string Pct(int part, int whole) => whole <= 0 ? "0%" : $"{Math.Round(part * 100.0 / whole)}%";
+        return
+        [
+            new("single", "单选题", q.SingleChoiceCount, Pct(q.SingleChoiceCount, targetPool), "p"),
+            new("multi", "多选题", q.MultipleChoiceCount, Pct(q.MultipleChoiceCount, targetPool), "a"),
+            new("tf", "判断题", q.TrueFalseCount, Pct(q.TrueFalseCount, targetPool), "d"),
+            new("draft", "草稿题", q.DraftQuestionCount, Pct(q.DraftQuestionCount, targetPool), "o"),
+            new("gap", "目标余量", gap, Pct(gap, targetPool), "f")
+        ];
+    }
+
+    private static DashboardAuditTimelineItem MapAuditTimeline(
+        (long Id, string Action, string ActorRole, string? ActorName, string EntityType, long? EntityId, DateTime CreatedAt) row)
+    {
+        var (label, tone) = row.Action switch
+        {
+            "exam.quick_publish" => ("极速发布考试", "success"),
+            "exam_task.publish" => ("发布考试任务", "info"),
+            "exam_task.revoke" or "exam_assignment.revoke" => ("撤回考务安排", "warning"),
+            "exam_assignment.batch_create" => ("批量下发考生", "info"),
+            "exam_result.publish" => ("公布正式成绩", "success"),
+            "org.user.create" or "org.user.import" => ("新增/导入用户", "info"),
+            "auth.login_failed" => ("登录鉴权拦截", "warning"),
+            "auth.login" => ("登录管理后台", "neutral"),
+            _ => (row.Action, "neutral")
+        };
+        var actor = !string.IsNullOrWhiteSpace(row.ActorName)
+            ? row.ActorName!
+            : row.ActorRole == "System" ? "系统调度" : "匿名访客";
+        var entity = row.EntityId is > 0 ? $"{row.EntityType} #{row.EntityId}" : row.EntityType;
+        return new DashboardAuditTimelineItem(row.Id, row.Action, label, actor, entity, row.CreatedAt, tone);
     }
 
     private static (IReadOnlyList<DashboardSeriesDto> Line, IReadOnlyList<DashboardSeriesDto> Bar) BuildChartSeries(
