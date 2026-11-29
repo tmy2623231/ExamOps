@@ -10,6 +10,7 @@ export function init(root, seriesList) {
   const price = q(".u096-p"), dB = q(".u096-d b"), dS = q(".u096-d span"), ch = q(".u096-ch"), tag = q(".u096-tag");
   const base = q(".u096-base"), line = q(".u096-line"), area = q(".u096-area"), ref = q(".u096-ref");
   const cur = q(".u096-cur"), dot = q(".u096-dot"), ring = q(".u096-ring");
+  const grid = q(".u096-grid"), xaxis = q(".u096-xaxis");
   const rect = q(".u096-cp rect"), rg = q(".u096-rg"), btns = Array.from(rg.querySelectorAll("button"));
   const rm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -19,19 +20,56 @@ export function init(root, seriesList) {
   q(".u096-clip").setAttribute("clip-path", `url(#${uid}c)`);
   rg.style.setProperty("--cnt", String(seriesList.length));
 
-  const W = 420, H = 200, PT = 30, PB = 16;
+  grid.innerHTML = "";
+  const G = [0, 1, 2, 3].map((idx) => {
+    const g = document.createElement("div");
+    g.className = "u096-gl";
+    g.style.bottom = ((idx / 3) * 100).toFixed(3) + "%";
+    g.innerHTML = "<span></span>";
+    grid.appendChild(g);
+    return g;
+  });
+
+  const W = 420, H = 166, PT = 14, PB = 2;
   let data = seriesList;
   let k = 0, ys = null, at = 0, scrub = false, tw = 0, back = 0, touching = false;
 
   const pointsOf = () => (data[k]?.points?.length ? data[k].points : [{ shortLabel: "-", fullLabel: "-", value: 0 }]);
-  const X = (i, n) => (n <= 1 ? W / 2 : 10 + (i / (n - 1)) * (W - 20));
+  const X = (i, n) => (n <= 1 ? W / 2 : 8 + (i / (n - 1)) * (W - 16));
+
+  function niceMax(m) {
+    if (m <= 3) return 3;
+    const p = Math.pow(10, Math.floor(Math.log10(m / 3)));
+    const s = [1, 2, 2.5, 5, 10].map((v) => v * p).find((v) => v * 3 >= m) || 10 * p;
+    return s * 3;
+  }
+
+  function syncAxes(pts) {
+    const vals = pts.map((p) => p.value);
+    const max = niceMax(Math.max(...vals, 0));
+    G.forEach((g, idx) => {
+      g.firstChild.textContent = String(Math.round((max * idx) / 3));
+    });
+    xaxis.innerHTML = "";
+    const n = pts.length;
+    const step = n > 7 ? Math.ceil((n - 1) / 6) : 1;
+    for (let i = 0; i < n; i += step) {
+      const em = document.createElement("em");
+      em.textContent = pts[i].shortLabel;
+      xaxis.appendChild(em);
+    }
+    if (n > 1 && (n - 1) % step !== 0) {
+      const em = document.createElement("em");
+      em.textContent = pts[n - 1].shortLabel;
+      xaxis.appendChild(em);
+    }
+    return max;
+  }
 
   function proj(pts) {
+    const max = syncAxes(pts);
     const vals = pts.map((p) => p.value);
-    const mn = Math.min(...vals, 0);
-    const mx = Math.max(...vals, 4);
-    const span = Math.max(1, mx - mn);
-    return vals.map((x) => PT + (1 - (x - mn) / span) * (H - PT - PB));
+    return vals.map((x) => PT + (1 - x / max) * (H - PT - PB));
   }
 
   function resample(arr, targetLen) {

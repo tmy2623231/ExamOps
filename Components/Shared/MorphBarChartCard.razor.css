@@ -3,7 +3,7 @@
   position: relative;
   width: 100%;
   max-width: 100%;
-  min-height: 316px;
+  height: 332px;
   display: flex;
   flex-direction: column;
   padding: 20px 20px 16px;
@@ -12,6 +12,7 @@
   overflow: hidden;
 }
 .u095-h {
+  flex: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -20,7 +21,7 @@
 }
 .u095-h small { display: block; font-size: 13px; font-weight: 750; color: var(--ux-ink-2); }
 .u095-v { margin-top: 4px; }
-.u095-v b { font-size: 28px; font-weight: 850; letter-spacing: -0.04em; color: var(--ux-ink); font-variant-numeric: tabular-nums; }
+.u095-v b { font-size: 28px; line-height: 1.2; font-weight: 850; letter-spacing: -0.04em; color: var(--ux-ink); font-variant-numeric: tabular-nums; }
 .u095-top { display: flex; align-items: baseline; gap: 8px; }
 .u095-dl { font-size: 12px; font-weight: 750; color: var(--ux-mint); white-space: nowrap; }
 .u095-dl.dn { color: var(--ux-danger); }
@@ -62,9 +63,9 @@
 
 .u095-ch {
   position: relative;
-  flex: 1;
-  min-height: 186px;
-  margin-top: 16px;
+  flex: none;
+  height: 192px;
+  margin-top: auto;
   padding-right: 40px;
 }
 .u095-grid { position: absolute; inset: 0 0 26px 0; }

@@ -130,7 +130,7 @@ else
         </section>
     }
 
-    <div class="dash-main-grid">
+    <div class="dash-bento-masonry">
         <div class="dash-col-main">
             @if (_data.IsCandidate)
             {
@@ -265,58 +265,80 @@ else
                         </div>
                     }
                 </section>
+
+                <section class="dash-pipeline card card-body stagger-in" aria-label="考务闭环流程">
+                    <div class="dash-pipeline__head">
+                        <span class="badge badge-info">标准考务闭环</span>
+                        <span class="field-hint">从组卷到成绩发布的一站式状态流转</span>
+                    </div>
+                    <ol class="dash-pipeline__steps">
+                        <li><span>01</span><div><strong>建库与组卷</strong><small>支持 XLSX 导入与随机抽题</small></div></li>
+                        <li><span>02</span><div><strong>极速发考</strong><small>4 步原子化发布并下发</small></div></li>
+                        <li><span>03</span><div><strong>监考与复核</strong><small>实时进度追踪与异常调分</small></div></li>
+                        <li><span>04</span><div><strong>公布与归档</strong><small>不可变快照与报表导出</small></div></li>
+                    </ol>
+                </section>
             }
         </div>
 
         <aside class="dash-col-side">
-            @if (_donutSlices.Count > 0)
-            {
-                <div class="stagger-in">
-                    <DonutChartCard Subtitle="@_donutSubtitle" Title="@_donutTitle" Unit="@_donutUnit" Slices="_donutSlices" />
-                </div>
-            }
-
             <section class="card card-body stagger-in" aria-label="快捷入口与运维工具">
-                <h2 class="card-title">高频操作直达</h2>
-                <p class="field-hint dash-side-hint">减少层级跳转，常用设置一步直达。</p>
+                <div class="dash-side-head">
+                    <h2 class="card-title">高频操作直达</h2>
+                    <p class="field-hint dash-side-hint">减少层级跳转，常用设置一步直达。</p>
+                </div>
                 <div class="dash-quick-grid">
                     @if (_data.CanQuickPublish)
                     {
                         <a class="dash-quick-item" href="/exams/quick-publish">
                             <span class="dash-quick-ic"><Icon Name="plus" /></span>
-                            <span><strong>极速发考向导</strong><small>上传题库 → 勾选 → 预览发布</small></span>
+                            <span><strong>极速发考</strong><small>4 步上线新考试</small></span>
                         </a>
                     }
                     @if (_data.CanImportQuestions)
                     {
                         <a class="dash-quick-item" href="/content/questions/import">
                             <span class="dash-quick-ic"><Icon Name="arrow-right" /></span>
-                            <span><strong>Excel 批量导入题库</strong><small>支持单选 / 多选 / 判断模板</small></span>
+                            <span><strong>批量导题</strong><small>Excel 官方模板</small></span>
                         </a>
                     }
                     @if (_data.CanManageDepartments)
                     {
                         <a class="dash-quick-item" href="/org/departments">
                             <span class="dash-quick-ic"><Icon Name="building" /></span>
-                            <span><strong>组织架构模板</strong><small>一键套用行业部门树</small></span>
+                            <span><strong>组织模板</strong><small>一键生成部门树</small></span>
                         </a>
                     }
                     @if (_data.CanReviewAttempts)
                     {
                         <a class="dash-quick-item" href="/exams/reviews">
                             <span class="dash-quick-ic"><Icon Name="edit" /></span>
-                            <span><strong>答卷异常复核</strong><small>判分异议记录与调分留痕</small></span>
+                            <span><strong>答卷复核</strong><small>异议调分留痕</small></span>
+                        </a>
+                    }
+                    @if (_data.CanPublishResults)
+                    {
+                        <a class="dash-quick-item" href="/exams/publication">
+                            <span class="dash-quick-ic"><Icon Name="check" /></span>
+                            <span><strong>成绩公布</strong><small>生成正式快照</small></span>
                         </a>
                     }
                     @if (_data.CanViewReports)
                     {
                         <a class="dash-quick-item" href="/exams/reports">
                             <span class="dash-quick-ic"><Icon Name="grid" /></span>
-                            <span><strong>考试报表与导出</strong><small>汇总、及格率与安全导出</small></span>
+                            <span><strong>考试报表</strong><small>及格率与导出</small></span>
                         </a>
                     }
                 </div>
             </section>
+
+            @if (_donutSlices.Count > 0)
+            {
+                <div class="stagger-in">
+                    <DonutChartCard Subtitle="@_donutSubtitle" Title="@_donutTitle" Unit="@_donutUnit" Slices="_donutSlices" />
+                </div>
+            }
         </aside>
     </div>
 

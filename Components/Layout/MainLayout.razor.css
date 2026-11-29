@@ -135,9 +135,10 @@
 .nav-scrim { display: none; }
 
 @media (max-width: 960px) {
-  .sidebar { visibility: hidden; transform: translateX(-100%); transition: transform var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
-  .sidebar.is-open { visibility: visible; transform: translateX(0); box-shadow: var(--shadow-lg); transition-delay: 0s; }
-  .main-column { margin-left: 0; }
+  .app-shell { overflow-x: clip; }
+  .sidebar { display: none; visibility: hidden; transform: translateX(-100%); }
+  .sidebar.is-open { display: flex; visibility: visible; transform: translateX(0); box-shadow: var(--shadow-lg); }
+  .main-column { margin-left: 0; width: 100%; }
   .menu-button { display: inline-grid; width: 44px; height: 44px; }
   .topbar-context { margin-right: auto; }
   .nav-scrim { position: fixed; inset: 0; z-index: 90; display: block; padding: 0; background: var(--color-backdrop); border: 0; }
@@ -147,5 +148,6 @@
   .content { padding: var(--space-4); }
   .topbar-context { display: none; }
   .user-name { display: none; }
-  .logout-form .icon { display: none; }
+  .logout-form ::deep .icon { display: none; }
+  .logout-form .btn { white-space: nowrap; }
 }
