@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inject ExamAttemptService Service
+@inject ICurrentUser CurrentUser
 @inject IClock Clock
 @inject NavigationManager Navigation
 @inject ILogger<MyExams> Logger
@@ -19,7 +20,23 @@
     }
     else if (_result is null || _result.Items.Count == 0)
     {
-        <section class="card exam-empty-card"><EmptyState Title="暂无考试安排" Description="考试下发后，可在这里查看开放时间并开始作答。" IconName="paper"><Action><button type="button" class="btn btn-secondary" @onclick="LoadAsync"><Icon Name="refresh" />刷新</button></Action></EmptyState></section>
+        var isAdminOnly = CurrentUser.IsAuthenticated && !CurrentUser.HasRole(RoleCodes.Candidate);
+        <section class="card exam-empty-card">
+            <EmptyState Title="@(isAdminOnly ? "管理账号无需参加在线考试" : "暂无考试安排")"
+                        Description="@(isAdminOnly ? "当前账号仅拥有管理/考务权限，未分配考生角色。如需体验在线答题，请使用具备“考生”角色的账号登录。" : "考试下发后，可在这里查看开放时间并开始作答。")"
+                        IconName="paper">
+                <Action>
+                    @if (isAdminOnly)
+                    {
+                        <a class="btn btn-primary" href="/">返回运营看板</a>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-secondary" @onclick="LoadAsync"><Icon Name="refresh" />刷新</button>
+                    }
+                </Action>
+            </EmptyState>
+        </section>
     }
     else
     {

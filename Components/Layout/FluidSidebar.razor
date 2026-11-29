@@ -1,0 +1,272 @@
+<!-- Lucian UX/UI Prompt #040 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#040 -->
+@rendermode InteractiveServer
+@inject ICurrentUser CurrentUser
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<nav @ref="_root" class="ux u040-rail @(_railCollapsed ? "is-compact" : "is-wide")" aria-label="主导航">
+    <div class="u040-top">
+        <a class="u040-brand" href="/" title="ExamOps 考试运营平台">
+            <BrandLogo Size="md" />
+            <span class="u040-name">
+                <strong>ExamOps</strong>
+                <small>考试运营平台</small>
+            </span>
+        </a>
+        <button class="u040-tog" type="button"
+                aria-expanded="@(!_railCollapsed)"
+                aria-label="@(_railCollapsed ? "展开导航栏" : "收起导航栏")"
+                title="@(_railCollapsed ? "展开导航栏" : "收起导航栏")"
+                @onclick="ToggleRailAsync">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5" /></svg>
+        </button>
+    </div>
+
+    <div class="u040-scroll">
+        <div class="u040-nav-host">
+            <span class="u040-hl" aria-hidden="true"></span>
+
+            @foreach (var group in _groups)
+            {
+                var isExpanded = _railCollapsed || group.AlwaysOpen || _expandedGroups.Contains(group.Key);
+                <section class="u040-group @(isExpanded ? "is-open" : null)">
+                    @if (!group.AlwaysOpen)
+                    {
+                        <button type="button"
+                                class="u040-group-hd"
+                                aria-expanded="@isExpanded"
+                                @onclick="() => ToggleGroupAsync(group.Key)">
+                            <span class="u040-group-title">@group.Title</span>
+                            <svg class="u040-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.2L8 9.8l3.5-3.6" /></svg>
+                        </button>
+                    }
+                    else
+                    {
+                        <div class="u040-group-label">@group.Title</div>
+                    }
+
+                    <div class="u040-group-body">
+                        <ul class="u040-list">
+                            @foreach (var item in group.Items)
+                            {
+                                var active = IsActive(item);
+                                <li>
+                                    <a href="@item.Href"
+                                       class="u040-it @(item.Featured ? "u040-it--featured" : null) @(active ? "is-active" : null)"
+                                       aria-current="@(active ? "page" : null)"
+                                       title="@item.Label">
+                                        <Icon Name="@item.Icon" />
+                                        <span class="u040-lbl">@item.Label</span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+
+    <div class="u040-me">
+        <span class="u040-avatar" aria-hidden="true">@GetInitial()</span>
+        <span class="u040-me-copy">
+            <strong>@(CurrentUser.DisplayName ?? "已登录用户")</strong>
+            <small>@_roleSummary</small>
+        </span>
+    </div>
+</nav>
+
+@code {
+    private ElementReference _root;
+    private IJSObjectReference? _module;
+    private bool _disposed;
+    private bool _railCollapsed;
+    private bool _needsHighlightSync;
+    private string _currentPath = "/";
+    private string _roleSummary = "SQL-first · v1.1.0";
+    private List<NavGroup> _groups = [];
+    private readonly HashSet<string> _expandedGroups = new(StringComparer.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += HandleLocationChanged;
+        _currentPath = NormalizePath(Navigation.Uri);
+        await CurrentUser.LoadAsync();
+        BuildMenu();
+        ExpandActiveGroup();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        if (firstRender)
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Layout/FluidSidebar.razor.js");
+            if (_disposed) { await _module.DisposeAsync(); return; }
+            await _module.InvokeVoidAsync("init", _root);
+            await _module.InvokeVoidAsync("syncHighlight", _root);
+        }
+        else if (_needsHighlightSync && _module is not null)
+        {
+            _needsHighlightSync = false;
+            await _module.InvokeVoidAsync("syncHighlight", _root);
+        }
+    }
+
+    private void BuildMenu()
+    {
+        _groups = [];
+        if (!CurrentUser.IsAuthenticated) return;
+
+        var isCandidate = CurrentUser.HasRole(RoleCodes.Candidate);
+        var isCandidateOnly = CurrentUser.Roles.Count > 0 && CurrentUser.Roles.All(r => r.Code == RoleCodes.Candidate);
+        _roleSummary = CurrentUser.Roles.Count > 0
+            ? string.Join(" · ", CurrentUser.Roles.Select(r => RoleLabel(r.Code)).Distinct().Take(2))
+            : "已登录";
+
+        // 1. 工作台（常驻展开）
+        var workspace = new List<NavItem>
+        {
+            new("/", "运营看板", "grid", Exact: true)
+        };
+        if (isCandidate)
+        {
+            workspace.Add(new("/exams/my", "我的考试", "paper"));
+        }
+        if (!isCandidateOnly && CurrentUser.HasPermission(Permissions.ExamTaskCreate))
+        {
+            workspace.Add(new("/exams/quick-publish", "极速发考向导", "plus", Featured: true));
+        }
+        _groups.Add(new("workspace", "工作台", true, workspace));
+
+        if (!isCandidateOnly)
+        {
+            // 2. 组织与权限（可折叠）
+            var org = new List<NavItem>();
+            if (CurrentUser.HasPermission(Permissions.DepartmentRead)) org.Add(new("/org/departments", "部门与模板", "building"));
+            if (CurrentUser.HasPermission(Permissions.UserRead)) org.Add(new("/org/users", "用户管理", "users"));
+            if (CurrentUser.HasPermission(Permissions.RoleAssign)) org.Add(new("/org/roles", "角色权限", "shield"));
+            if (org.Count > 0) _groups.Add(new("org", "组织与权限", false, org));
+
+            // 3. 题库与组卷（可折叠）
+            var content = new List<NavItem>();
+            if (CurrentUser.HasPermission(Permissions.QuestionRead))
+            {
+                content.Add(new("/content/banks", "题库管理", "grid"));
+                content.Add(new("/content/questions", "题目管理", "edit"));
+            }
+            if (CurrentUser.HasPermission(Permissions.PaperRead)) content.Add(new("/content/papers", "组卷管理", "paper"));
+            if (CurrentUser.HasPermission(Permissions.QuestionImport)) content.Add(new("/content/questions/import", "批量导入", "arrow-right"));
+            if (content.Count > 0) _groups.Add(new("content", "题库与组卷", false, content));
+
+            // 4. 考务与成绩（可折叠）
+            var ops = new List<NavItem>();
+            if (CurrentUser.HasPermission(Permissions.ExamTaskRead)) ops.Add(new("/exams/tasks", "考试任务", "grid"));
+            if (CurrentUser.HasPermission(Permissions.ExamAssignmentRead)) ops.Add(new("/exams/assignments", "分配管理", "users"));
+            if (CurrentUser.HasPermission(Permissions.ExamAttemptRead)) ops.Add(new("/exams/reviews", "答卷复核", "edit"));
+            if (CurrentUser.HasPermission(Permissions.ExamResultPublish)) ops.Add(new("/exams/publication", "成绩公布", "check"));
+            if (CurrentUser.HasPermission(Permissions.ReportRead)) ops.Add(new("/exams/reports", "考试报表", "grid"));
+            if (ops.Count > 0) _groups.Add(new("ops", "考务与成绩", false, ops));
+        }
+
+        // 5. 账号与安全（可折叠）
+        _groups.Add(new("account", "账号安全", false, [new("/account/password", "修改密码", "key")]));
+    }
+
+    private void ExpandActiveGroup()
+    {
+        var activeGroup = _groups.FirstOrDefault(g => !g.AlwaysOpen && g.Items.Any(IsActive));
+        if (activeGroup is not null)
+        {
+            _expandedGroups.Add(activeGroup.Key);
+            return;
+        }
+        // 默认在看板首页仅展开第一个业务管理分组，避免侧边栏过长溢出
+        var firstCollapsible = _groups.FirstOrDefault(g => !g.AlwaysOpen && g.Key != "account");
+        if (firstCollapsible is not null && _expandedGroups.Count == 0)
+            _expandedGroups.Add(firstCollapsible.Key);
+    }
+
+    private async Task ToggleGroupAsync(string key)
+    {
+        if (!_expandedGroups.Add(key))
+            _expandedGroups.Remove(key);
+        _needsHighlightSync = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleRailAsync()
+    {
+        _railCollapsed = !_railCollapsed;
+        _needsHighlightSync = true;
+        if (_module is not null)
+        {
+            try { await _module.InvokeVoidAsync("setCompactMode", _railCollapsed); }
+            catch (JSDisconnectedException) { }
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _currentPath = NormalizePath(e.Location);
+        var activeGroup = _groups.FirstOrDefault(g => !g.AlwaysOpen && g.Items.Any(IsActive));
+        if (activeGroup is not null)
+            _expandedGroups.Add(activeGroup.Key);
+        _needsHighlightSync = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private bool IsActive(NavItem item)
+    {
+        if (item.Exact)
+            return string.Equals(_currentPath, item.Href, StringComparison.OrdinalIgnoreCase);
+        return _currentPath.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
+            || _currentPath.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizePath(string uri)
+    {
+        var path = new Uri(uri).AbsolutePath.TrimEnd('/');
+        return string.IsNullOrEmpty(path) ? "/" : path;
+    }
+
+    private string GetInitial()
+    {
+        var name = CurrentUser.DisplayName?.Trim();
+        return string.IsNullOrEmpty(name) ? "U" : name[..1].ToUpperInvariant();
+    }
+
+    private static string RoleLabel(string code) => code switch
+    {
+        RoleCodes.PlatformAdmin => "平台管理员",
+        RoleCodes.OrgAdmin => "组织管理员",
+        RoleCodes.DeptAdmin => "部门管理员",
+        RoleCodes.QuestionManager => "题库管理员",
+        RoleCodes.ExamManager => "考务管理员",
+        RoleCodes.Invigilator => "监考员",
+        RoleCodes.Grader => "阅卷复核员",
+        RoleCodes.Auditor => "审计员",
+        RoleCodes.Candidate => "考生",
+        _ => code
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Navigation.LocationChanged -= HandleLocationChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("dispose", _root);
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private sealed record NavItem(string Href, string Label, string Icon, bool Exact = false, bool Featured = false);
+    private sealed record NavGroup(string Key, string Title, bool AlwaysOpen, IReadOnlyList<NavItem> Items);
+}

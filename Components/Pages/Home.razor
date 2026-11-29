@@ -112,9 +112,27 @@ else
         </section>
     }
 
+    @if (_data.ExamMetrics is not null && (_data.LineSeries.Count > 0 || _data.BarSeries.Count > 0))
+    {
+        <section class="dash-charts-grid" aria-label="考试趋势与分布图表">
+            @if (_data.LineSeries.Count > 0)
+            {
+                <div class="stagger-in">
+                    <TrendLineChartCard Title="参考交卷动态趋势" Series="_data.LineSeries" />
+                </div>
+            }
+            @if (_data.BarSeries.Count > 0)
+            {
+                <div class="stagger-in">
+                    <MorphBarChartCard Title="多维统计柱状图" Series="_data.BarSeries" />
+                </div>
+            }
+        </section>
+    }
+
     <div class="dash-main-grid">
         <div class="dash-col-main">
-            @if (_data.MyExams.Count > 0 || _data.ExamMetrics is null)
+            @if (_data.IsCandidate)
             {
                 <section class="card stagger-in" aria-label="我的考试">
                     <header class="card-header">

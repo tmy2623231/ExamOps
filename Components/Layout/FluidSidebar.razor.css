@@ -1,0 +1,254 @@
+/* Lucian UX/UI Prompt #040 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#040 */
+.u040-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  color: var(--color-ink-2);
+  background: var(--color-surface);
+  overflow: hidden;
+  transition: width 0.55s var(--ux-spring);
+}
+
+.u040-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--topbar-h);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  flex: none;
+}
+
+.u040-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.u040-name {
+  display: grid;
+  line-height: 1.18;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 0.25s var(--ux-ease), transform 0.4s var(--ux-spring);
+}
+.u040-name strong { color: var(--color-ink); font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.025em; }
+.u040-name small { margin-top: 2px; color: var(--color-ink-3); font-size: 11px; font-weight: 600; }
+
+.u040-tog {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 0;
+  background: var(--color-surface-2);
+  color: var(--color-ink-2);
+  display: grid;
+  place-items: center;
+  transition: background 0.2s var(--ux-ease), color 0.2s var(--ux-ease), transform 0.45s var(--ux-spring);
+}
+.u040-tog:hover { color: var(--color-ink); background: var(--color-surface-3); }
+.u040-tog svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.5s var(--ux-spring); }
+
+.u040-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+}
+
+.u040-nav-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 纵向流体滑块（#040 spring-gliding highlight） */
+.u040-hl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--h, 40px);
+  border-radius: 12px;
+  background: var(--color-primary-soft);
+  transform: translateY(var(--y, 0px));
+  opacity: var(--hl-op, 0);
+  transition: transform 0.48s var(--ux-spring), height 0.35s var(--ux-ease), opacity 0.22s var(--ux-ease);
+  pointer-events: none;
+  z-index: 0;
+}
+.u040-hl::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 9px;
+  bottom: 9px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--ux-grad);
+}
+
+.u040-group {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.u040-group-label {
+  padding: 6px 10px 4px;
+  color: var(--color-ink-3);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.u040-group-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-ink-3);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-align: left;
+  transition: color 0.2s var(--ux-ease), background 0.2s var(--ux-ease);
+}
+.u040-group-hd:hover { color: var(--color-ink); background: var(--color-surface-2); }
+.u040-chev {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(-90deg);
+  transition: transform 0.36s var(--ux-spring);
+}
+.u040-group.is-open .u040-chev { transform: rotate(0deg); }
+
+.u040-group-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.36s var(--ux-ease), opacity 0.24s var(--ux-ease);
+}
+.u040-group.is-open .u040-group-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.u040-list {
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.u040-it {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--color-ink-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s var(--ux-ease), background 0.2s var(--ux-ease), transform 0.22s var(--ux-spring);
+}
+.u040-it:hover { color: var(--color-ink); transform: translateX(2px); }
+.u040-it.is-active { color: var(--color-primary); font-weight: 700; }
+.u040-it ::deep svg { width: 18px; height: 18px; flex: none; }
+
+.u040-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.25s var(--ux-ease), transform 0.4s var(--ux-spring);
+}
+
+.u040-it--featured {
+  margin-top: 2px;
+  color: var(--color-on-primary);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--color-primary) 70%, transparent);
+}
+.u040-it--featured:hover,
+.u040-it--featured.is-active {
+  color: var(--color-on-primary);
+  background: linear-gradient(135deg, var(--color-primary-hover), var(--color-primary));
+  transform: translateY(-1px);
+}
+
+.u040-me {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: var(--space-2) var(--space-3) var(--space-3);
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+.u040-avatar {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--color-on-primary);
+  background: var(--ux-grad);
+  font-size: 13px;
+  font-weight: 800;
+}
+.u040-me-copy { display: grid; min-width: 0; line-height: 1.25; }
+.u040-me-copy strong { color: var(--color-ink); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u040-me-copy small { color: var(--color-ink-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 紧凑图标轨模式（#040 compact rail） */
+.u040-rail.is-compact .u040-top { justify-content: center; padding: 0 8px; }
+.u040-rail.is-compact .u040-name,
+.u040-rail.is-compact .u040-group-hd,
+.u040-rail.is-compact .u040-group-label,
+.u040-rail.is-compact .u040-lbl,
+.u040-rail.is-compact .u040-me-copy { display: none; }
+.u040-rail.is-compact .u040-tog {
+  position: absolute;
+  right: 4px;
+  top: 18px;
+  width: 22px;
+  height: 28px;
+}
+.u040-rail.is-compact .u040-tog svg { transform: rotate(180deg); }
+.u040-rail.is-compact .u040-it { justify-content: center; padding: 0; }
+.u040-rail.is-compact .u040-me { justify-content: center; padding: 8px 0; }

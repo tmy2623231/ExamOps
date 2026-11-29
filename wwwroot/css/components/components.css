@@ -72,27 +72,96 @@
 }
 .card-title { margin: 0; font-size: var(--text-lg); font-weight: 700; letter-spacing: -0.015em; }
 
-.field { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
-.field label, .field-label { color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--space-4);
+  min-width: 0;
+}
+.field label, .field-label {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
 .field-hint { color: var(--color-ink-3); font-size: var(--text-xs); line-height: 1.5; }
 .field-error { color: var(--color-danger-ink); font-size: var(--text-sm); }
 .input, .select, .textarea {
   width: 100%;
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-surface-2) 52%, var(--color-surface));
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out),
+              background var(--dur-fast) var(--ease-out);
+}
+.input, .select {
+  height: 42px;
   min-height: 42px;
-  padding: var(--space-2) var(--space-3);
+  max-height: 42px;
+  padding: 0 var(--space-3);
+  line-height: 40px;
+}
+.textarea {
+  min-height: 92px;
+  padding: var(--space-3);
+  line-height: 1.55;
+  resize: vertical;
+}
+select.select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--color-ink-3) 50%),
+                    linear-gradient(135deg, var(--color-ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.select option {
   color: var(--color-ink);
   background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
-.input:hover, .select:hover, .textarea:hover { border-color: var(--color-ink-3); }
+.input:hover, .select:hover, .textarea:hover {
+  border-color: var(--color-ink-3);
+  background-color: var(--color-surface);
+}
 .input:focus, .select:focus, .textarea:focus {
+  background-color: var(--color-surface);
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-soft);
   outline: none;
 }
 .input[aria-invalid="true"], .select[aria-invalid="true"] { border-color: var(--color-danger); }
+
+.form-section {
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 44%, var(--color-surface));
+}
+.form-section__title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 750;
+  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.form-section__title::before {
+  content: "";
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--color-primary);
+}
 
 .checkbox-row { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 40px; padding: var(--space-2) 0; cursor: pointer; }
 .checkbox-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--color-primary); flex: 0 0 auto; }
@@ -222,7 +291,7 @@
 @keyframes modalPop { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .validation-summary { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); color: var(--color-danger-ink); background: var(--color-danger-soft); border: 1px solid var(--color-danger); border-radius: var(--radius-sm); }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-4); align-items: start; }
 .form-grid .field-full { grid-column: 1 / -1; }
 
 @media (max-width: 640px) {

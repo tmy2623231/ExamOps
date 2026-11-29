@@ -42,11 +42,13 @@
 
     private void BuildCommands()
     {
+        var isCandidate = CurrentUser.HasRole(RoleCodes.Candidate);
         var list = new List<CommandItem>
         {
-            new("工作台", "运营看板", "/", "grid"),
-            new("考试", "我的考试", "/exams/my", "doc")
+            new("工作台", "运营看板", "/", "grid")
         };
+        if (isCandidate)
+            list.Add(new("考试", "我的考试", "/exams/my", "doc"));
         if (CurrentUser.HasPermission(Permissions.ExamTaskCreate))
             list.Add(new("快捷操作", "极速发考向导（上传→勾选→预览发布）", "/exams/quick-publish", "bolt", "NEW"));
         if (CurrentUser.HasPermission(Permissions.DepartmentRead))

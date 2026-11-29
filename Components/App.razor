@@ -6,14 +6,41 @@
     <meta name="theme-color" content="#1E3A8A" />
     <base href="/" />
     <title>ExamOps · 考试运营平台</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg?v=@ExamOps.Infra.StaticAssets.Version" />
     <script>
         (function () {
+            function resolveTheme() {
+                try {
+                    var saved = localStorage.getItem('examops-theme');
+                    if (saved === 'dark' || saved === 'light') return saved;
+                } catch (e) { }
+                return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+            }
+            function enforceTheme() {
+                var theme = resolveTheme();
+                window.__examopsTheme = theme;
+                if (document.documentElement.getAttribute('data-theme') !== theme) {
+                    document.documentElement.setAttribute('data-theme', theme);
+                }
+            }
+            enforceTheme();
             try {
-                var saved = localStorage.getItem('examops-theme');
-                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-                var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
-                document.documentElement.setAttribute('data-theme', theme);
+                new MutationObserver(function () {
+                    var desired = window.__examopsTheme || resolveTheme();
+                    if (document.documentElement.getAttribute('data-theme') !== desired) {
+                        document.documentElement.setAttribute('data-theme', desired);
+                    }
+                }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
             } catch (e) { }
+            window.addEventListener('DOMContentLoaded', function () {
+                enforceTheme();
+                if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
+                    window.Blazor.addEventListener('enhancedload', function () {
+                        enforceTheme();
+                        window.dispatchEvent(new CustomEvent('examops-theme-changed', { detail: { dark: window.__examopsTheme === 'dark' } }));
+                    });
+                }
+            });
         })();
     </script>
     <link rel="stylesheet" href="css/base/variables.css?v=@ExamOps.Infra.StaticAssets.Version" />

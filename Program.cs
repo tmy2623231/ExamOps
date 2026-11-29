@@ -13,6 +13,10 @@ using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+if (File.Exists(Path.Combine(AppContext.BaseDirectory, $"{builder.Environment.ApplicationName}.staticwebassets.runtime.json")))
+{
+    builder.WebHost.UseStaticWebAssets();
+}
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])
     && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"))
     && !builder.Configuration.GetSection("Kestrel:Endpoints").Exists())

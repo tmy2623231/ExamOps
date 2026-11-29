@@ -5,11 +5,30 @@
 .user-loading { margin-top: var(--space-5); }
 .user-badge { margin-left: var(--space-2); }
 .role-text { display: inline-block; max-width: 260px; color: var(--color-ink-2); line-height: var(--leading-base); }
-.selection-fieldset { margin: var(--space-5) 0 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-.selection-fieldset legend { padding: 0 var(--space-2); font-weight: 600; }
+.selection-fieldset {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 45%, var(--color-surface));
+}
+.selection-fieldset legend {
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 750;
+  color: var(--color-ink);
+}
 .selection-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
 .role-assignment-list { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
-.role-assignment { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
+.role-assignment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 50px;
+  padding: var(--space-1) 0 var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
 .role-assignment:last-child { padding-bottom: 0; border-bottom: 0; }
 .role-scope { width: min(240px, 45%); }
 @media (max-width: 1000px) { .filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { justify-content: flex-end; } .selection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

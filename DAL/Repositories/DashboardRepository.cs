@@ -147,4 +147,24 @@ public sealed class DashboardRepository
             qStats.Where(x => x.Type == "MultipleChoice").Sum(x => x.Count),
             qStats.Where(x => x.Type == "TrueFalse").Sum(x => x.Count));
     }
+
+    public async Task<IReadOnlyList<DateTime>> GetRecentSubmissionDatesAsync(
+        ExamDbContext db, IReadOnlyList<long>? departmentIds, IReadOnlyList<long> assignedTaskIds, DateTime sinceUtc)
+    {
+        var taskIds = await db.ExamTasks.AsNoTracking()
+            .Where(t => departmentIds == null || departmentIds.Contains(t.DepartmentId) || assignedTaskIds.Contains(t.Id))
+            .Select(t => t.Id)
+            .ToListAsync();
+        if (taskIds.Count == 0) return [];
+
+        return await (from att in db.ExamAttempts.AsNoTracking()
+                      join a in db.ExamAssignments.AsNoTracking() on att.AssignmentId equals a.Id
+                      where taskIds.Contains(a.TaskId)
+                            && a.RevokedAt == null
+                            && att.SubmittedAt != null
+                            && att.Status != "Voided"
+                            && att.SubmittedAt >= sinceUtc
+                      select att.SubmittedAt!.Value)
+            .ToListAsync();
+    }
 }

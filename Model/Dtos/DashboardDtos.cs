@@ -30,14 +30,26 @@ public sealed record DashboardTaskItem(
     int AssignmentCount,
     int CompletedCount);
 
+public sealed record DashboardChartPoint(string ShortLabel, string FullLabel, int Value);
+
+public sealed record DashboardSeriesDto(
+    string Key,
+    string Label,
+    string Title,
+    string Unit,
+    IReadOnlyList<DashboardChartPoint> Points);
+
 public sealed record DashboardOverviewDto(
     string DisplayName,
     IReadOnlyList<string> RoleNames,
+    bool IsCandidate,
     OrganizationSummary? OrgSummary,
     DashboardExamMetrics? ExamMetrics,
     DashboardQuestionMetrics? QuestionMetrics,
     IReadOnlyList<DashboardTaskItem> RecentTasks,
     IReadOnlyList<MyExamRow> MyExams,
+    IReadOnlyList<DashboardSeriesDto> LineSeries,
+    IReadOnlyList<DashboardSeriesDto> BarSeries,
     bool CanQuickPublish,
     bool CanManageDepartments,
     bool CanImportQuestions,
