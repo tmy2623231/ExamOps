@@ -42,10 +42,12 @@
 </section>
 
 @code {
-    [SupplyParameterFromForm] public LoginInput Input { get; set; } = new();
+    [SupplyParameterFromForm] public LoginInput Input { get; set; } = default!;
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery] public string? Reason { get; set; }
     private string? _error;
+
+    protected override void OnInitialized() => Input ??= new();
 
     private async Task LoginAsync()
     {

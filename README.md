@@ -8,7 +8,7 @@
 4 步极速发考 · 权限感知运营看板 · 服务端权威计时 · 全链路审计
 
 <p>
-  <img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8.0" />
+  <img src="https://img.shields.io/badge/.NET-10.0%20LTS-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10.0 LTS" />
   <img src="https://img.shields.io/badge/Blazor-Interactive%20Server-2563EB?style=flat-square&logo=blazor&logoColor=white" alt="Blazor Interactive Server" />
   <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
   <img src="https://img.shields.io/badge/SQL--First-Schema%201.1.0-0F766E?style=flat-square" alt="SQL-first Schema 1.1.0" />
@@ -66,12 +66,12 @@ ExamOps 是一套**单工程、可离线交付、权限边界清晰**的考试�
 
 ## 快速开始
 
-> [!WARNING]
-> 当前代码基线为 **.NET 8 / EF Core 8**。.NET 8 已于 **2026 年 11 月 10 日结束官方支持**，详见 [.NET 支持策略](https://dotnet.microsoft.com/zh-cn/platform/support/policy/dotnet-core)。可用于本地评估与内网验证；生产使用前应完成运行时升级与兼容性验证。
+> [!NOTE]
+> 当前代码基线已升级至 **.NET 10 LTS / EF Core 10 / Npgsql 10**（长期支持版本，详见 [.NET 支持策略](https://dotnet.microsoft.com/zh-cn/platform/support/policy/dotnet-core)）。
 
 ### 环境要求
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)
 - [PostgreSQL 17](https://www.postgresql.org/download/)
 - `psql`、`createdb` 命令行工具
 - 支持 WebSocket 的现代浏览器
@@ -192,7 +192,7 @@ ExamOps/
 │  └─ smoke_test.sql             # 数据库结构与约束冒烟检查
 ├─ wwwroot/                      # 静态资源、主题样式与官方导入模板
 ├─ .github/workflows/ci.yml      # Release 构建与离线自检
-├─ ExamOps.csproj                # .NET 8 单工程
+├─ ExamOps.csproj                # .NET 10 LTS 单工程
 ├─ appsettings.example.json      # 无真实密钥的配置模板
 └─ README.md
 ```
