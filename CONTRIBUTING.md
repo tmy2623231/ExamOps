@@ -4,7 +4,7 @@
 
 ### 本地开发
 
-1. 安装 .NET 8 SDK 与 PostgreSQL 17。
+1. 安装 .NET 10 SDK 与 PostgreSQL 17。
 2. 按 `README.md` 初始化数据库和本地配置。
 3. 复制 `appsettings.example.json` 为本地 `appsettings.json`，不要提交该文件。
 4. 执行以下检查：
