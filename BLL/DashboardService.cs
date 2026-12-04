@@ -155,7 +155,7 @@ public sealed class DashboardService(
             "exam_result.publish" => ("公布正式成绩", "success"),
             "org.user.create" or "org.user.import" => ("新增/导入用户", "info"),
             "auth.login_failed" => ("登录鉴权拦截", "warning"),
-            "auth.login" => ("登录管理后台", "neutral"),
+            "auth.login" => ("登录考试平台", "neutral"),
             _ => (row.Action, "neutral")
         };
         var actor = !string.IsNullOrWhiteSpace(row.ActorName)

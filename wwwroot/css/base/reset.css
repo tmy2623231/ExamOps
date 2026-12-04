@@ -9,6 +9,7 @@ a:hover { color: var(--color-primary-hover); }
 img, svg { display: block; }
 h1, h2, h3, p { margin-top: 0; }
 :where(button, input, select, textarea, a, [tabindex]):focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+h1:focus, h1:focus-visible, main:focus, main:focus-visible { outline: none; }
 ::selection { background: var(--color-primary-soft); color: var(--color-ink); }
 .skip-link { position: fixed; left: var(--space-4); top: -80px; z-index: 2000; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); color: var(--color-on-primary); background: var(--color-primary); }
 .skip-link:focus { top: var(--space-4); }
