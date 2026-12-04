@@ -29,7 +29,26 @@ ExamOps 覆盖组织与题库、组卷发考、在线作答、复核调分、成
 
 适合企业内部培训、岗位认证和阶段性考核。当前聚焦**单选、多选和判断题**，不包含主观题人工阅卷、题库去重算法或分布式集群能力；应用边界为**单实例 + PostgreSQL**。
 
+## 界面预览
+
+> 支持 **PC 端浅色/深色双主题（刷新持久同步）** 与 **手机端 `375px` 零溢出底部 Tab 导航**，默认勾选 **30 天内免登录** 并支持手机扫码直达快速开考。
+
+| 登录页（30 天免登录） | 运营看板 · 浅色主题 |
+| :---: | :---: |
+| <img src="wwwroot/img/screenshots/login.png" alt="ExamOps 登录页" width="100%" /> | <img src="wwwroot/img/screenshots/dashboard-light.png" alt="ExamOps 运营看板浅色" width="100%" /> |
+
+| 运营看板 · 深色主题 | 手机端（375px 底部 Tab 导航） |
+| :---: | :---: |
+| <img src="wwwroot/img/screenshots/dashboard-dark.png" alt="ExamOps 运营看板深色" width="100%" /> | <img src="wwwroot/img/screenshots/mobile-375.png" alt="ExamOps 手机端 375px" width="240" /> |
+
 ## 核心能力
+
+### 4 角色极简分工（只为多部门考试设计）
+
+- **管理员**（`PlatformAdmin` / `OrgAdmin`）：系统概览、部门管理、人员管理（不参加考试）。
+- **领导**（`Leader` / `Auditor`）：全局统计看板、各部门排行、考试成绩总览（全局只读，不参加考试）。
+- **部门账号**（`DeptAdmin` / `ExamManager`）：本部门看板、本部门题库（管理与 Excel 上传）、本部门考试（一键极速发考与进度查看）。
+- **考员账号**（`Candidate`）：我的概览、我的考试、历史成绩、在线答题（支持手机扫码与 30 天免登录快考）。
 
 ### 从准备到公布，六步走完
 
