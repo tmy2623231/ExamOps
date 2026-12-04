@@ -26,6 +26,17 @@
         </header>
         <main id="main-content" class="content" tabindex="-1">@Body</main>
     </div>
+    <nav class="mobile-tab-bar" aria-label="底部导航">
+        @foreach (var tab in _mobileTabs)
+        {
+            var active = string.Equals(_currentPath, tab.Href, StringComparison.OrdinalIgnoreCase)
+                || (!tab.Exact && _currentPath.StartsWith(tab.Href + "/", StringComparison.OrdinalIgnoreCase));
+            <a href="@tab.Href" class="mobile-tab @(active ? "is-active" : null)" aria-current="@(active ? "page" : null)">
+                <Icon Name="@tab.Icon" />
+                <span>@tab.Label</span>
+            </a>
+        }
+    </nav>
 </div>
 <ToastHost />
 <SessionGuard />
@@ -38,17 +49,72 @@
     private ElementReference _menuButton;
     private bool _navOpen;
     private string _context = "运营看板";
+    private string _currentPath = "/";
+    private List<MobileTab> _mobileTabs = [];
 
     protected override async Task OnInitializedAsync()
     {
         Navigation.LocationChanged += HandleLocationChanged;
-        UpdateContext();
         await CurrentUser.LoadAsync();
+        UpdateContext();
+        BuildMobileTabs();
+    }
+
+    private void BuildMobileTabs()
+    {
+        _mobileTabs = [];
+        if (!CurrentUser.IsAuthenticated) return;
+
+        var isAdmin = CurrentUser.Roles.Any(r => RoleCodes.IsAdmin(r.Code));
+        var isLeader = !isAdmin && CurrentUser.Roles.Any(r => RoleCodes.IsLeader(r.Code));
+        var isCandidate = CurrentUser.HasRole(RoleCodes.Candidate);
+        var isCandidateOnly = isCandidate && CurrentUser.Roles.All(r => r.Code == RoleCodes.Candidate);
+
+        if (isCandidateOnly)
+        {
+            _mobileTabs = [
+                new("/", "概览", "grid", true),
+                new("/exams/my", "考试", "paper", false),
+                new("/account/password", "账号", "key", false)
+            ];
+            return;
+        }
+
+        if (isLeader)
+        {
+            _mobileTabs = [
+                new("/", "看板", "grid", true),
+                new("/exams/reports", "成绩", "grid", false),
+                new("/exams/tasks", "排行", "grid", false)
+            ];
+            return;
+        }
+
+        if (isAdmin)
+        {
+            _mobileTabs = [
+                new("/", "概览", "grid", true),
+                new("/org/departments", "部门", "building", false),
+                new("/org/users", "人员", "users", false)
+            ];
+            return;
+        }
+
+        var tabs = new List<MobileTab> { new("/", "看板", "grid", true) };
+        if (CurrentUser.HasPermission(Permissions.QuestionRead))
+            tabs.Add(new("/content/banks", "题库", "grid", false));
+        if (CurrentUser.HasPermission(Permissions.ExamTaskRead))
+            tabs.Add(new("/exams/tasks", "考试", "grid", false));
+        if (CurrentUser.HasPermission(Permissions.ExamTaskCreate))
+            tabs.Add(new("/exams/quick-publish", "发考", "plus", false));
+        _mobileTabs = tabs;
     }
 
     private void UpdateContext()
     {
         var path = new Uri(Navigation.Uri).AbsolutePath;
+        _currentPath = path.TrimEnd('/');
+        if (string.IsNullOrEmpty(_currentPath)) _currentPath = "/";
         _context = path switch
         {
             "/" => "运营看板",
@@ -101,4 +167,6 @@
     }
 
     public void Dispose() => Navigation.LocationChanged -= HandleLocationChanged;
+
+    private sealed record MobileTab(string Href, string Label, string Icon, bool Exact);
 }

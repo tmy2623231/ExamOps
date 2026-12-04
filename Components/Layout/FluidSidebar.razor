@@ -121,58 +121,92 @@
         _groups = [];
         if (!CurrentUser.IsAuthenticated) return;
 
+        var isAdmin = CurrentUser.Roles.Any(r => RoleCodes.IsAdmin(r.Code));
+        var isLeader = !isAdmin && CurrentUser.Roles.Any(r => RoleCodes.IsLeader(r.Code));
         var isCandidate = CurrentUser.HasRole(RoleCodes.Candidate);
-        var isCandidateOnly = CurrentUser.Roles.Count > 0 && CurrentUser.Roles.All(r => r.Code == RoleCodes.Candidate);
+        var isCandidateOnly = isCandidate && CurrentUser.Roles.All(r => r.Code == RoleCodes.Candidate);
+        var isDeptWorkbench = !isAdmin && !isLeader && !isCandidateOnly && CurrentUser.Roles.Any(r => RoleCodes.IsDeptWorkbench(r.Code));
+
         _roleSummary = CurrentUser.Roles.Count > 0
             ? string.Join(" · ", CurrentUser.Roles.Select(r => RoleLabel(r.Code)).Distinct().Take(2))
             : "已登录";
 
-        // 1. 工作台（常驻展开）
-        var workspace = new List<NavItem>
+        if (isCandidateOnly)
         {
-            new("/", "运营看板", "grid", Exact: true)
-        };
-        if (isCandidate)
-        {
-            workspace.Add(new("/exams/my", "我的考试", "paper"));
+            _groups.Add(new("workspace", "工作台", true, [new("/", "我的概览", "grid", Exact: true), new("/exams/my", "我的考试", "paper")]));
+            _groups.Add(new("account", "账号安全", false, [new("/account/password", "修改密码", "key")]));
+            return;
         }
-        if (!isCandidateOnly && CurrentUser.HasPermission(Permissions.ExamTaskCreate))
+
+        if (isLeader)
         {
-            workspace.Add(new("/exams/quick-publish", "极速发考向导", "plus", Featured: true));
+            var items = new List<NavItem> { new("/", "统计看板", "grid", Exact: true) };
+            if (CurrentUser.HasPermission(Permissions.ReportRead))
+                items.Add(new("/exams/reports", "成绩总览", "grid"));
+            if (CurrentUser.HasPermission(Permissions.ExamTaskRead))
+                items.Add(new("/exams/tasks", "考试排行", "grid"));
+            _groups.Add(new("workspace", "工作台", true, items));
+            _groups.Add(new("account", "账号安全", false, [new("/account/password", "修改密码", "key")]));
+            return;
         }
-        _groups.Add(new("workspace", "工作台", true, workspace));
 
-        if (!isCandidateOnly)
+        if (isAdmin)
         {
-            // 2. 组织与权限（可折叠）
-            var org = new List<NavItem>();
-            if (CurrentUser.HasPermission(Permissions.DepartmentRead)) org.Add(new("/org/departments", "部门与模板", "building"));
-            if (CurrentUser.HasPermission(Permissions.UserRead)) org.Add(new("/org/users", "用户管理", "users"));
-            if (CurrentUser.HasPermission(Permissions.RoleAssign)) org.Add(new("/org/roles", "角色权限", "shield"));
-            if (org.Count > 0) _groups.Add(new("org", "组织与权限", false, org));
+            var items = new List<NavItem> { new("/", "系统概览", "grid", Exact: true) };
+            if (CurrentUser.HasPermission(Permissions.DepartmentRead))
+                items.Add(new("/org/departments", "部门管理", "building"));
+            if (CurrentUser.HasPermission(Permissions.UserRead))
+                items.Add(new("/org/users", "人员管理", "users"));
+            _groups.Add(new("workspace", "工作台", true, items));
+            _groups.Add(new("account", "账号安全", false, [new("/account/password", "修改密码", "key")]));
+            return;
+        }
 
-            // 3. 题库与组卷（可折叠）
-            var content = new List<NavItem>();
+        if (isDeptWorkbench)
+        {
+            var items = new List<NavItem> { new("/", "部门看板", "grid", Exact: true) };
             if (CurrentUser.HasPermission(Permissions.QuestionRead))
-            {
-                content.Add(new("/content/banks", "题库管理", "grid"));
-                content.Add(new("/content/questions", "题目管理", "edit"));
-            }
-            if (CurrentUser.HasPermission(Permissions.PaperRead)) content.Add(new("/content/papers", "组卷管理", "paper"));
-            if (CurrentUser.HasPermission(Permissions.QuestionImport)) content.Add(new("/content/questions/import", "批量导入", "arrow-right"));
-            if (content.Count > 0) _groups.Add(new("content", "题库与组卷", false, content));
-
-            // 4. 考务与成绩（可折叠）
-            var ops = new List<NavItem>();
-            if (CurrentUser.HasPermission(Permissions.ExamTaskRead)) ops.Add(new("/exams/tasks", "考试任务", "grid"));
-            if (CurrentUser.HasPermission(Permissions.ExamAssignmentRead)) ops.Add(new("/exams/assignments", "分配管理", "users"));
-            if (CurrentUser.HasPermission(Permissions.ExamAttemptRead)) ops.Add(new("/exams/reviews", "答卷复核", "edit"));
-            if (CurrentUser.HasPermission(Permissions.ExamResultPublish)) ops.Add(new("/exams/publication", "成绩公布", "check"));
-            if (CurrentUser.HasPermission(Permissions.ReportRead)) ops.Add(new("/exams/reports", "考试报表", "grid"));
-            if (ops.Count > 0) _groups.Add(new("ops", "考务与成绩", false, ops));
+                items.Add(new("/content/banks", "本部门题库", "grid"));
+            if (CurrentUser.HasPermission(Permissions.ExamTaskRead))
+                items.Add(new("/exams/tasks", "本部门考试", "grid"));
+            if (CurrentUser.HasPermission(Permissions.ExamTaskCreate))
+                items.Add(new("/exams/quick-publish", "极速发考", "plus", Featured: true));
+            _groups.Add(new("workspace", "工作台", true, items));
+            if (CurrentUser.HasPermission(Permissions.ExamAssignmentRead))
+                _groups.Add(new("ops", "考务", false, [new("/exams/assignments", "分配管理", "users"), new("/exams/reports", "统计报表", "grid")]));
+            _groups.Add(new("account", "账号安全", false, [new("/account/password", "修改密码", "key")]));
+            return;
         }
 
-        // 5. 账号与安全（可折叠）
+        var fallback = new List<NavItem> { new("/", "运营看板", "grid", Exact: true) };
+        if (isCandidate) fallback.Add(new("/exams/my", "我的考试", "paper"));
+        if (CurrentUser.HasPermission(Permissions.ExamTaskCreate))
+            fallback.Add(new("/exams/quick-publish", "极速发考向导", "plus", Featured: true));
+        _groups.Add(new("workspace", "工作台", true, fallback));
+
+        var org = new List<NavItem>();
+        if (CurrentUser.HasPermission(Permissions.DepartmentRead)) org.Add(new("/org/departments", "部门与模板", "building"));
+        if (CurrentUser.HasPermission(Permissions.UserRead)) org.Add(new("/org/users", "用户管理", "users"));
+        if (org.Count > 0) _groups.Add(new("org", "组织与权限", false, org));
+
+        var content = new List<NavItem>();
+        if (CurrentUser.HasPermission(Permissions.QuestionRead))
+        {
+            content.Add(new("/content/banks", "题库管理", "grid"));
+            content.Add(new("/content/questions", "题目管理", "edit"));
+        }
+        if (CurrentUser.HasPermission(Permissions.PaperRead)) content.Add(new("/content/papers", "组卷管理", "paper"));
+        if (CurrentUser.HasPermission(Permissions.QuestionImport)) content.Add(new("/content/questions/import", "批量导入", "arrow-right"));
+        if (content.Count > 0) _groups.Add(new("content", "题库与组卷", false, content));
+
+        var ops = new List<NavItem>();
+        if (CurrentUser.HasPermission(Permissions.ExamTaskRead)) ops.Add(new("/exams/tasks", "考试任务", "grid"));
+        if (CurrentUser.HasPermission(Permissions.ExamAssignmentRead)) ops.Add(new("/exams/assignments", "分配管理", "users"));
+        if (CurrentUser.HasPermission(Permissions.ExamAttemptRead)) ops.Add(new("/exams/reviews", "答卷复核", "edit"));
+        if (CurrentUser.HasPermission(Permissions.ExamResultPublish)) ops.Add(new("/exams/publication", "成绩公布", "check"));
+        if (CurrentUser.HasPermission(Permissions.ReportRead)) ops.Add(new("/exams/reports", "考试报表", "grid"));
+        if (ops.Count > 0) _groups.Add(new("ops", "考务与成绩", false, ops));
+
         _groups.Add(new("account", "账号安全", false, [new("/account/password", "修改密码", "key")]));
     }
 
@@ -268,6 +302,7 @@
     {
         RoleCodes.PlatformAdmin => "平台管理员",
         RoleCodes.OrgAdmin => "组织管理员",
+        RoleCodes.Leader => "领导",
         RoleCodes.DeptAdmin => "部门管理员",
         RoleCodes.QuestionManager => "题库管理员",
         RoleCodes.ExamManager => "考务管理员",

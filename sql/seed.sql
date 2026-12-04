@@ -1,11 +1,12 @@
 -- ExamOps seed.sql
 -- Idempotent local bootstrap data. Never contains a working password hash.
 -- Set the initial admin password with `EXAMOPS_ADMIN_PASSWORD=... dotnet run -- --init-admin`.
--- Permission grants below are the exact nine-role matrix in docs/permission-matrix.md.
+-- Permission grants below are the exact ten-role matrix in docs/permission-matrix.md.
 
 INSERT INTO role(code, name, is_system, is_active, scope_type) VALUES
     ('PlatformAdmin', '平台管理员', true, true, 'All'),
     ('OrgAdmin', '组织管理员', true, true, 'All'),
+    ('Leader', '领导', true, true, 'All'),
     ('DeptAdmin', '部门管理员', true, true, 'DepartmentSubtree'),
     ('ExamManager', '考务管理员', true, true, 'DepartmentSubtree'),
     ('QuestionManager', '题库管理员', true, true, 'DepartmentSubtree'),
@@ -71,6 +72,7 @@ UPDATE role SET name = v.name, is_system = true, is_active = true
 FROM (VALUES
     ('PlatformAdmin', '平台管理员'),
     ('OrgAdmin', '组织管理员'),
+    ('Leader', '领导'),
     ('DeptAdmin', '部门管理员'),
     ('ExamManager', '考务管理员'),
     ('QuestionManager', '题库管理员'),
@@ -148,6 +150,9 @@ WITH grants(role_code, permission_codes) AS (
         'exam.assignment.read','exam.assignment.create','exam.assignment.revoke','exam.assignment.grant_retake',
         'exam.attempt.read','exam.attempt.void','exam.result.publish','report.read','report.export'
     ]::text[]),
+    ('Leader', ARRAY[
+        'exam.task.read','exam.assignment.read','exam.attempt.read','report.read','report.export','audit.read'
+    ]::text[]),
     ('DeptAdmin', ARRAY[
         'org.department.read','org.user.read','org.user.create','org.user.update','org.user.disable','question.read','paper.read',
         'exam.task.read','exam.task.create','exam.task.update','exam.task.publish','exam.task.close','exam.task.revoke',
@@ -183,8 +188,8 @@ JOIN permission p ON p.code = granted.code;
 
 DO $seed_assert$
 BEGIN
-    IF (SELECT count(*) FROM role WHERE is_system) <> 9 THEN
-        RAISE EXCEPTION 'seed requires exactly nine system roles';
+    IF (SELECT count(*) FROM role WHERE is_system) <> 10 THEN
+        RAISE EXCEPTION 'seed requires exactly ten system roles';
     END IF;
     IF (SELECT count(*) FROM permission) <> 37 THEN
         RAISE EXCEPTION 'seed requires exactly the 37 canonical permission codes';

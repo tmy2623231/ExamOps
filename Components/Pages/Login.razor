@@ -36,6 +36,10 @@
             <InputText id="password" class="input" type="password" autocomplete="current-password" @bind-Value="Input.Password" placeholder="请输入密码" />
             <ValidationMessage For="() => Input.Password" class="field-error" />
         </div>
+        <label class="login-remember">
+            <InputCheckbox @bind-Value="Input.RememberMe" />
+            <span>30 天内免登录</span>
+        </label>
         <button type="submit" class="btn btn-primary w-full">登录</button>
     </EditForm>
     <p class="login-help">忘记密码或账号被停用，请联系组织管理员。</p>
@@ -47,7 +51,11 @@
     [SupplyParameterFromQuery] public string? Reason { get; set; }
     private string? _error;
 
-    protected override void OnInitialized() => Input ??= new();
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+        Input.RememberMe = true;
+    }
 
     private async Task LoginAsync()
     {
@@ -58,7 +66,9 @@
             _error = result.Error;
             return;
         }
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthService.CreatePrincipal(result.Value));
+        var principal = AuthService.CreatePrincipal(result.Value, Input.RememberMe);
+        var authProps = AuthService.CreateAuthProperties(Input.RememberMe);
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
         var destination = result.Value.MustChangePassword ? "/account/password" : (IsLocalReturnUrl(ReturnUrl) ? ReturnUrl! : "/");
         Navigation.NavigateTo(destination, forceLoad: true);
     }
@@ -73,5 +83,6 @@
         public string Username { get; set; } = "";
         [Required(ErrorMessage = "请输入密码")]
         public string Password { get; set; } = "";
+        public bool RememberMe { get; set; } = true;
     }
 }

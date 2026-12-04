@@ -4,6 +4,7 @@ using ExamOps.DAL.Repositories;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Entities;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 
 namespace ExamOps.BLL;
@@ -51,7 +52,7 @@ public sealed class AuthService(
         return Result<AuthenticatedUser>.Ok(new AuthenticatedUser(user.Id, user.Username, user.DisplayName, user.RowVersion, user.MustChangePassword));
     }
 
-    public ClaimsPrincipal CreatePrincipal(AuthenticatedUser user)
+    public ClaimsPrincipal CreatePrincipal(AuthenticatedUser user, bool isPersistent = false)
     {
         var claims = new[]
         {
@@ -61,6 +62,22 @@ public sealed class AuthService(
             new Claim("examops_row_version", user.RowVersion.ToString())
         };
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "ExamOps.Cookie"));
+    }
+
+    public static AuthenticationProperties CreateAuthProperties(bool isPersistent, string? returnUrl = null)
+    {
+        var props = new AuthenticationProperties
+        {
+            IsPersistent = isPersistent,
+            AllowRefresh = true
+        };
+        if (isPersistent)
+        {
+            props.ExpiresUtc = DateTimeOffset.UtcNow.AddDays(30);
+        }
+        if (!string.IsNullOrWhiteSpace(returnUrl))
+            props.RedirectUri = returnUrl;
+        return props;
     }
 
     public async Task<Result> ChangePasswordAsync(long userId, string currentPassword, string newPassword)

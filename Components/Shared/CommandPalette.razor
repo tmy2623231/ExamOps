@@ -42,43 +42,62 @@
 
     private void BuildCommands()
     {
+        var isAdmin = CurrentUser.Roles.Any(r => RoleCodes.IsAdmin(r.Code));
+        var isLeader = !isAdmin && CurrentUser.Roles.Any(r => RoleCodes.IsLeader(r.Code));
         var isCandidate = CurrentUser.HasRole(RoleCodes.Candidate);
+        var isCandidateOnly = isCandidate && CurrentUser.Roles.All(r => r.Code == RoleCodes.Candidate);
         var list = new List<CommandItem>
         {
             new("工作台", "运营看板", "/", "grid")
         };
-        if (isCandidate)
+
+        if (isCandidateOnly)
+        {
             list.Add(new("考试", "我的考试", "/exams/my", "doc"));
-        if (CurrentUser.HasPermission(Permissions.ExamTaskCreate))
-            list.Add(new("快捷操作", "极速发考向导（上传→勾选→预览发布）", "/exams/quick-publish", "bolt", "NEW"));
-        if (CurrentUser.HasPermission(Permissions.DepartmentRead))
-            list.Add(new("组织与权限", "部门管理与架构模板", "/org/departments", "user"));
-        if (CurrentUser.HasPermission(Permissions.UserRead))
-            list.Add(new("组织与权限", "用户管理", "/org/users", "user"));
-        if (CurrentUser.HasPermission(Permissions.RoleAssign))
-            list.Add(new("组织与权限", "角色权限", "/org/roles", "check"));
-        if (CurrentUser.HasPermission(Permissions.QuestionRead))
-        {
-            list.Add(new("题库与组卷", "题库管理", "/content/banks", "grid"));
-            list.Add(new("题库与组卷", "题目管理", "/content/questions", "doc"));
         }
-        if (CurrentUser.HasPermission(Permissions.QuestionImport))
-            list.Add(new("题库与组卷", "批量导入题目 (XLSX)", "/content/questions/import", "plus"));
-        if (CurrentUser.HasPermission(Permissions.PaperRead))
-            list.Add(new("题库与组卷", "组卷管理", "/content/papers", "doc"));
-        var isCandidateOnly = CurrentUser.Roles.Count > 0 && CurrentUser.Roles.All(r => r.Code == RoleCodes.Candidate);
-        if (!isCandidateOnly)
+        else if (isLeader)
         {
-            if (CurrentUser.HasPermission(Permissions.ExamTaskRead))
-                list.Add(new("考试运营", "考试任务列表", "/exams/tasks", "grid"));
-            if (CurrentUser.HasPermission(Permissions.ExamAssignmentRead))
-                list.Add(new("考试运营", "分配管理", "/exams/assignments", "user"));
-            if (CurrentUser.HasPermission(Permissions.ExamAttemptRead))
-                list.Add(new("考试运营", "答卷复核队列", "/exams/reviews", "check"));
-            if (CurrentUser.HasPermission(Permissions.ExamResultPublish))
-                list.Add(new("考试运营", "成绩公布中心", "/exams/publication", "check"));
             if (CurrentUser.HasPermission(Permissions.ReportRead))
-                list.Add(new("考试运营", "考试统计报表", "/exams/reports", "grid"));
+                list.Add(new("统计", "成绩总览", "/exams/reports", "grid"));
+            if (CurrentUser.HasPermission(Permissions.ExamTaskRead))
+                list.Add(new("统计", "考试排行", "/exams/tasks", "grid"));
+        }
+        else if (isAdmin)
+        {
+            if (CurrentUser.HasPermission(Permissions.DepartmentRead))
+                list.Add(new("组织", "部门管理", "/org/departments", "user"));
+            if (CurrentUser.HasPermission(Permissions.UserRead))
+                list.Add(new("组织", "人员管理", "/org/users", "user"));
+        }
+        else
+        {
+            if (isCandidate)
+                list.Add(new("考试", "我的考试", "/exams/my", "doc"));
+            if (CurrentUser.HasPermission(Permissions.ExamTaskCreate))
+                list.Add(new("快捷操作", "极速发考向导", "/exams/quick-publish", "bolt", "NEW"));
+            if (CurrentUser.HasPermission(Permissions.DepartmentRead))
+                list.Add(new("组织", "部门管理", "/org/departments", "user"));
+            if (CurrentUser.HasPermission(Permissions.UserRead))
+                list.Add(new("组织", "用户管理", "/org/users", "user"));
+            if (CurrentUser.HasPermission(Permissions.QuestionRead))
+            {
+                list.Add(new("题库", "题库管理", "/content/banks", "grid"));
+                list.Add(new("题库", "题目管理", "/content/questions", "doc"));
+            }
+            if (CurrentUser.HasPermission(Permissions.QuestionImport))
+                list.Add(new("题库", "批量导入题目", "/content/questions/import", "plus"));
+            if (CurrentUser.HasPermission(Permissions.PaperRead))
+                list.Add(new("题库", "组卷管理", "/content/papers", "doc"));
+            if (CurrentUser.HasPermission(Permissions.ExamTaskRead))
+                list.Add(new("考试", "考试任务", "/exams/tasks", "grid"));
+            if (CurrentUser.HasPermission(Permissions.ExamAssignmentRead))
+                list.Add(new("考试", "分配管理", "/exams/assignments", "user"));
+            if (CurrentUser.HasPermission(Permissions.ExamAttemptRead))
+                list.Add(new("考试", "答卷复核", "/exams/reviews", "check"));
+            if (CurrentUser.HasPermission(Permissions.ExamResultPublish))
+                list.Add(new("考试", "成绩公布", "/exams/publication", "check"));
+            if (CurrentUser.HasPermission(Permissions.ReportRead))
+                list.Add(new("考试", "考试报表", "/exams/reports", "grid"));
         }
         list.Add(new("系统外观", "切换浅色 / 深色主题", "__toggle_theme__", "moon"));
         list.Add(new("账号安全", "修改密码", "/account/password", "user"));

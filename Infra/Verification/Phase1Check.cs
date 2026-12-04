@@ -111,7 +111,7 @@ public sealed class Phase1Check(
                 Check((await users.SetStatusAsync(user.Id, "Disabled", detail.RowVersion)).IsSuccess, "disable user");
                 Check((await organizations.SetDepartmentActiveAsync(department.Id, false, department.RowVersion + 1)).IsSuccess, "disable empty department");
                 var roleRows = await roles.GetAllAsync();
-                Check(roleRows.Count(x => x.IsSystem) == 9, "nine system roles");
+                Check(roleRows.Count(x => x.IsSystem) == 10, "ten system roles");
                 Check((await roles.GetPermissionsAsync()).Count == 37, "37 canonical permissions");
                 Check(await uow.Db.AuditEvents.AsNoTracking().CountAsync() > 0, "audit records written");
 

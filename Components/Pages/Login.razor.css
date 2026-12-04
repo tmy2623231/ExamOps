@@ -7,4 +7,6 @@
 .login-heading h1 { margin-bottom: var(--space-2); font-size: var(--text-2xl); letter-spacing: -.02em; }
 .login-heading p { margin: 0; color: var(--color-ink-2); }
 .login-help { margin: var(--space-6) 0 0; padding-top: var(--space-5); color: var(--color-ink-3); border-top: 1px solid var(--color-border); font-size: var(--text-sm); text-align: center; }
+.login-remember { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-5); cursor: pointer; font-size: var(--text-sm); color: var(--color-ink-2); }
+.login-remember input { width: 18px; height: 18px; accent-color: var(--color-primary); cursor: pointer; }
 @media (max-width: 480px) { .login-card { padding: var(--space-6); } }

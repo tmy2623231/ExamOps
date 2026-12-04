@@ -45,6 +45,7 @@ public static class RoleCodes
 {
     public const string PlatformAdmin = "PlatformAdmin";
     public const string OrgAdmin = "OrgAdmin";
+    public const string Leader = "Leader";
     public const string DeptAdmin = "DeptAdmin";
     public const string ExamManager = "ExamManager";
     public const string QuestionManager = "QuestionManager";
@@ -52,4 +53,8 @@ public static class RoleCodes
     public const string Invigilator = "Invigilator";
     public const string Auditor = "Auditor";
     public const string Candidate = "Candidate";
+
+    public static bool IsAdmin(string code) => code is PlatformAdmin or OrgAdmin;
+    public static bool IsLeader(string code) => code is Leader or Auditor;
+    public static bool IsDeptWorkbench(string code) => code is DeptAdmin or ExamManager or QuestionManager or Grader or Invigilator;
 }
