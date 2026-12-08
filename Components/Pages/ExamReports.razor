@@ -15,8 +15,18 @@
     {
         <section class="card card-body exam-export-result"><div><strong>导出文件已生成</strong><p>@_export.FileName · @_export.RowCount 行 · 有效期至 @TimeFormat.Display(_export.ExpiresAt)</p><small>仅创建者本人可下载；下载时会再次校验权限、数据范围和有效期。</small></div><a class="btn btn-secondary" href="@_export.DownloadUrl" download="@_export.FileName"><Icon Name="arrow-right" />下载文件</a></section>
     }
+    <section class="card exam-report-tabs-card" aria-label="报表类型快捷切换">
+        <div class="exam-report-tabs" role="group" aria-label="报表类型">
+            <button type="button" class="exam-report-tab" aria-pressed="@(_type == ReportTypes.Summary ? "true" : "false")" @onclick='() => ApplyReportTab(ReportTypes.Summary)'>考试汇总</button>
+            <button type="button" class="exam-report-tab" aria-pressed="@(_type == ReportTypes.Distribution ? "true" : "false")" @onclick='() => ApplyReportTab(ReportTypes.Distribution)'>成绩分布</button>
+            <button type="button" class="exam-report-tab" aria-pressed="@(_type == ReportTypes.PassRate ? "true" : "false")" @onclick='() => ApplyReportTab(ReportTypes.PassRate)'>及格率</button>
+            <button type="button" class="exam-report-tab" aria-pressed="@(_type == ReportTypes.DepartmentCompare ? "true" : "false")" @onclick='() => ApplyReportTab(ReportTypes.DepartmentCompare)'>部门对比</button>
+            <button type="button" class="exam-report-tab" aria-pressed="@(_type == ReportTypes.Questions ? "true" : "false")" @onclick='() => ApplyReportTab(ReportTypes.Questions)'>题目正确率</button>
+            <button type="button" class="exam-report-tab" aria-pressed="@(_type == ReportTypes.Anomalies ? "true" : "false")" @onclick='() => ApplyReportTab(ReportTypes.Anomalies)'>异常记录</button>
+            <button type="button" class="exam-report-tab" aria-pressed="@(_type == ReportTypes.Results ? "true" : "false")" @onclick='() => ApplyReportTab(ReportTypes.Results)'>成绩明细</button>
+        </div>
+    </section>
     <section class="card exam-toolbar" aria-label="报表筛选">
-        <div class="field"><label for="report-type">报表类型</label><select id="report-type" class="select" @bind="_type" @bind:after="ReportChangedAsync"><option value="@ReportTypes.Summary">考试汇总</option><option value="@ReportTypes.Distribution">成绩分布</option><option value="@ReportTypes.PassRate">及格率</option><option value="@ReportTypes.DepartmentCompare">部门对比</option><option value="@ReportTypes.Questions">题目正确率</option><option value="@ReportTypes.Anomalies">异常记录</option><option value="@ReportTypes.Results">成绩明细</option></select></div>
         <div class="field"><label for="report-task">考试任务</label><select id="report-task" class="select" value="@_taskId" @onchange="TaskChangedAsync"><option value="">@(_type == ReportTypes.DepartmentCompare ? "全部可见任务" : "请选择任务")</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title</option> }</select></div>
         @if (_type == ReportTypes.Questions)
         {
@@ -158,6 +168,12 @@
         await LoadAsync();
     }
     private Task ReportChangedAsync() { _anomalyPage = 1; ResetExportMetadata(); return LoadAsync(); }
+    private Task ApplyReportTab(string type)
+    {
+        if (_type == type) return Task.CompletedTask;
+        _type = type;
+        return ReportChangedAsync();
+    }
     private Task AnomalyPageChangedAsync(int page) { _anomalyPage = page; return LoadAsync(); }
     private void ResetExportMetadata() => _exportMetadata = null;
     private string ReportHint() => _type switch

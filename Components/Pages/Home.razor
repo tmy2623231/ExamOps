@@ -269,13 +269,13 @@ else
                 <section class="dash-pipeline card card-body stagger-in" aria-label="考务闭环流程">
                     <div class="dash-pipeline__head">
                         <span class="badge badge-info">标准考务闭环</span>
-                        <span class="field-hint">从组卷到成绩发布的一站式状态流转</span>
+                        <span class="field-hint">点击任一环节直达对应工作台，实时统计已同步</span>
                     </div>
                     <ol class="dash-pipeline__steps">
-                        <li><span>01</span><div><strong>建库与组卷</strong><small>支持 XLSX 导入与随机抽题</small></div></li>
-                        <li><span>02</span><div><strong>极速发考</strong><small>4 步原子化发布并下发</small></div></li>
-                        <li><span>03</span><div><strong>监考与复核</strong><small>实时进度追踪与异常调分</small></div></li>
-                        <li><span>04</span><div><strong>公布与归档</strong><small>不可变快照与报表导出</small></div></li>
+                        <li><a class="dash-pipeline__step" href="/content/banks"><span>01</span><div><strong>建库与组卷</strong><small>@(_data.QuestionMetrics is { } qm ? $"{qm.BankCount} 题库 · {qm.PublishedQuestionCount} 题" : "题库与随机抽题")</small></div></a></li>
+                        <li><a class="dash-pipeline__step" href="/exams/quick-publish"><span>02</span><div><strong>极速发考</strong><small>@($"{_data.ExamMetrics!.PublishedTaskCount} 进行中 · {_data.ExamMetrics.DraftTaskCount} 草稿")</small></div></a></li>
+                        <li><a class="dash-pipeline__step" href="/exams/reviews"><span>03</span><div><strong>监考与复核</strong><small>@($"{_data.ExamMetrics.PendingReviewCount} 份待复核")</small></div></a></li>
+                        <li><a class="dash-pipeline__step" href="/exams/publication"><span>04</span><div><strong>公布与归档</strong><small>@($"{_data.ExamMetrics.ClosedUnpublishedCount} 场待公布")</small></div></a></li>
                     </ol>
                 </section>
             }
@@ -287,33 +287,36 @@ else
                 </div>
             }
 
-            <section class="dash-pulse card card-body stagger-in" aria-label="平台运行健康与队列脉搏">
-                <div class="dash-pulse__head">
-                    <div class="dash-pulse__title">
-                        <span class="dash-live-dot" aria-hidden="true"></span>
-                        <h2 class="card-title">平台运行健康与队列脉搏</h2>
+            @if (_data.ExamMetrics is not null || _data.OrgSummary is not null)
+            {
+                <section class="dash-pulse card card-body stagger-in" aria-label="平台运行健康与队列脉搏">
+                    <div class="dash-pulse__head">
+                        <div class="dash-pulse__title">
+                            <span class="dash-live-dot" aria-hidden="true"></span>
+                            <h2 class="card-title">平台运行健康与队列脉搏</h2>
+                        </div>
+                        <span class="badge badge-success">Schema v@_data.SystemPulse.SchemaVersion</span>
                     </div>
-                    <span class="badge badge-success">Schema v@_data.SystemPulse.SchemaVersion</span>
-                </div>
-                <div class="dash-pulse__grid">
-                    <div class="dash-pulse__cell">
-                        <small>PostgreSQL 数据库</small>
-                        <strong>@(_data.SystemPulse.DbHealthy ? "连通正常" : "异常")</strong>
+                    <div class="dash-pulse__grid">
+                        <div class="dash-pulse__cell">
+                            <small>PostgreSQL 数据库</small>
+                            <strong>@(_data.SystemPulse.DbHealthy ? "连通正常" : "异常")</strong>
+                        </div>
+                        <div class="dash-pulse__cell">
+                            <small>Outbox 待消费 / 已投递</small>
+                            <strong>@_data.SystemPulse.OutboxPendingCount / @_data.SystemPulse.OutboxDeliveredCount</strong>
+                        </div>
+                        <div class="dash-pulse__cell">
+                            <small>今日安全审计事件</small>
+                            <strong>@_data.SystemPulse.TodayAuditCount 条</strong>
+                        </div>
+                        <div class="dash-pulse__cell">
+                            <small>活跃组织部门</small>
+                            <strong>@_data.SystemPulse.ActiveDepartmentCount 个</strong>
+                        </div>
                     </div>
-                    <div class="dash-pulse__cell">
-                        <small>Outbox 待消费 / 已投递</small>
-                        <strong>@_data.SystemPulse.OutboxPendingCount / @_data.SystemPulse.OutboxDeliveredCount</strong>
-                    </div>
-                    <div class="dash-pulse__cell">
-                        <small>今日安全审计事件</small>
-                        <strong>@_data.SystemPulse.TodayAuditCount 条</strong>
-                    </div>
-                    <div class="dash-pulse__cell">
-                        <small>活跃组织部门</small>
-                        <strong>@_data.SystemPulse.ActiveDepartmentCount 个</strong>
-                    </div>
-                </div>
-            </section>
+                </section>
+            }
         </div>
 
         <aside class="dash-col-side">

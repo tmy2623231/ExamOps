@@ -1,12 +1,13 @@
 /* Lucian UX/UI Prompt #040 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#040 */
+/* 侧栏随明暗主题联动：浅色为暖白纸面 + 碳素墨黑，深色为碳素墨黑底。全部颜色走 --sidebar-* 令牌，双主题下均保持高对比。 */
 .u040-rail {
   position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
-  color: var(--color-ink-2);
-  background: var(--color-surface);
+  color: var(--sidebar-ink-2);
+  background: var(--sidebar-bg);
   overflow: hidden;
   transition: width 0.55s var(--ux-spring);
 }
@@ -19,7 +20,7 @@
   gap: var(--space-2);
   min-height: var(--topbar-h);
   padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--sidebar-border);
   flex: none;
 }
 
@@ -39,23 +40,23 @@
   overflow: hidden;
   transition: opacity 0.25s var(--ux-ease), transform 0.4s var(--ux-spring);
 }
-.u040-name strong { color: var(--color-ink); font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.025em; }
-.u040-name small { margin-top: 2px; color: var(--color-ink-3); font-size: 11px; font-weight: 600; }
+.u040-name strong { color: var(--sidebar-ink); font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.025em; }
+.u040-name small { margin-top: 2px; color: var(--sidebar-ink-3); font-size: 11px; font-weight: 600; }
 
 .u040-tog {
   width: 28px;
   height: 28px;
   flex: none;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--sidebar-control-border);
   border-radius: 8px;
   padding: 0;
-  background: var(--color-surface-2);
-  color: var(--color-ink-2);
+  background: var(--sidebar-surface-2);
+  color: var(--sidebar-ink-2);
   display: grid;
   place-items: center;
   transition: background 0.2s var(--ux-ease), color 0.2s var(--ux-ease), transform 0.45s var(--ux-spring);
 }
-.u040-tog:hover { color: var(--color-ink); background: var(--color-surface-3); }
+.u040-tog:hover { color: var(--sidebar-ink); background: var(--sidebar-surface-2); }
 .u040-tog svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.5s var(--ux-spring); }
 
 .u040-scroll {
@@ -81,7 +82,7 @@
   top: 0;
   height: var(--h, 40px);
   border-radius: 12px;
-  background: var(--color-primary-soft);
+  background: var(--sidebar-active-bg);
   transform: translateY(var(--y, 0px));
   opacity: var(--hl-op, 0);
   transition: transform 0.48s var(--ux-spring), height 0.35s var(--ux-ease), opacity 0.22s var(--ux-ease);
@@ -96,7 +97,7 @@
   bottom: 9px;
   width: 3.5px;
   border-radius: 0 4px 4px 0;
-  background: var(--ux-grad);
+  background: var(--sidebar-active-bar);
 }
 
 .u040-group {
@@ -108,7 +109,7 @@
 
 .u040-group-label {
   padding: 6px 10px 4px;
-  color: var(--color-ink-3);
+  color: var(--sidebar-ink-3);
   font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.08em;
@@ -125,14 +126,14 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--color-ink-3);
+  color: var(--sidebar-ink-3);
   font-size: 11.5px;
   font-weight: 750;
   letter-spacing: 0.06em;
   text-align: left;
   transition: color 0.2s var(--ux-ease), background 0.2s var(--ux-ease);
 }
-.u040-group-hd:hover { color: var(--color-ink); background: var(--color-surface-2); }
+.u040-group-hd:hover { color: var(--sidebar-ink); background: var(--sidebar-surface-2); }
 .u040-chev {
   width: 14px;
   height: 14px;
@@ -177,15 +178,15 @@
   height: 40px;
   padding: 0 12px;
   border-radius: 12px;
-  color: var(--color-ink-2);
+  color: var(--sidebar-ink-2);
   font-size: var(--text-base);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   transition: color 0.2s var(--ux-ease), background 0.2s var(--ux-ease), transform 0.22s var(--ux-spring);
 }
-.u040-it:hover { color: var(--color-ink); transform: translateX(2px); }
-.u040-it.is-active { color: var(--color-primary); font-weight: 700; }
+.u040-it:hover { color: var(--sidebar-ink); transform: translateX(2px); }
+.u040-it.is-active { color: var(--sidebar-active-ink); font-weight: 700; }
 .u040-it ::deep svg { width: 18px; height: 18px; flex: none; }
 
 .u040-lbl {
@@ -194,16 +195,17 @@
   transition: opacity 0.25s var(--ux-ease), transform 0.4s var(--ux-spring);
 }
 
+/* Featured 发考按钮：饱和黄底 + 碳素墨黑字，双主题下对比度都极高 */
 .u040-it--featured {
   margin-top: 2px;
   color: var(--color-on-primary);
-  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  background: var(--color-primary);
   box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--color-primary) 70%, transparent);
 }
 .u040-it--featured:hover,
 .u040-it--featured.is-active {
   color: var(--color-on-primary);
-  background: linear-gradient(135deg, var(--color-primary-hover), var(--color-primary));
+  background: var(--color-primary-hover);
   transform: translateY(-1px);
 }
 
@@ -215,8 +217,8 @@
   margin: var(--space-2) var(--space-3) var(--space-3);
   padding: 8px 10px;
   border-radius: 14px;
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
+  background: var(--sidebar-surface-2);
+  border: 1px solid var(--sidebar-control-border);
   overflow: hidden;
 }
 .u040-avatar {
@@ -232,8 +234,8 @@
   font-weight: 800;
 }
 .u040-me-copy { display: grid; min-width: 0; line-height: 1.25; }
-.u040-me-copy strong { color: var(--color-ink); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.u040-me-copy small { color: var(--color-ink-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u040-me-copy strong { color: var(--sidebar-ink); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u040-me-copy small { color: var(--sidebar-ink-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 紧凑图标轨模式（#040 compact rail） */
 .u040-rail.is-compact .u040-top { justify-content: center; padding: 0 8px; }

@@ -71,12 +71,13 @@
         {
             var result = _result;
             if (result is null) return "成绩状态不可用。";
+            if (result.ResultStatus == "Withdrawn")
+                return "成绩公布已撤回，请等待管理员重新公布。";
             return result.Status switch
             {
                 "Voided" => "本次答卷已作废，请联系考试管理员了解原因或重新考试安排。",
                 "InProgress" => "本次考试尚未交卷，请返回我的考试继续作答。",
-                "Submitted" or "AutoSubmitted" when result.ResultStatus == "Unpublished" => "答卷已提交，成绩尚未公布，请等待管理员通知。",
-                "Withdrawn" => "成绩公布已撤回，请等待管理员重新公布。",
+                "Submitted" or "AutoSubmitted" or "Graded" when result.ResultStatus == "Unpublished" => "答卷已提交，成绩尚未公布，请等待管理员通知。",
                 _ => "成绩尚未阅卷或尚未发布，请稍后刷新查看。"
             };
         }

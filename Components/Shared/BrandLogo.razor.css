@@ -3,7 +3,7 @@
   place-items: center;
   flex: none;
   border-radius: var(--radius-md);
-  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--color-primary) 55%, transparent);
+  box-shadow: 0 6px 16px -6px var(--ux-shadow-strong);
 }
 .brand-logo svg { display: block; width: 100%; height: 100%; }
 .brand-logo--sm { width: 28px; height: 28px; }

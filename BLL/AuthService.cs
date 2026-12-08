@@ -64,7 +64,7 @@ public sealed class AuthService(
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "ExamOps.Cookie"));
     }
 
-    public static AuthenticationProperties CreateAuthProperties(bool isPersistent, string? returnUrl = null)
+    public AuthenticationProperties CreateAuthProperties(bool isPersistent, string? returnUrl = null)
     {
         var props = new AuthenticationProperties
         {
@@ -73,7 +73,7 @@ public sealed class AuthService(
         };
         if (isPersistent)
         {
-            props.ExpiresUtc = DateTimeOffset.UtcNow.AddDays(30);
+            props.ExpiresUtc = new DateTimeOffset(clock.UtcNow, TimeSpan.Zero).AddDays(30);
         }
         if (!string.IsNullOrWhiteSpace(returnUrl))
             props.RedirectUri = returnUrl;

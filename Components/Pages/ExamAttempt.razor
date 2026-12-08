@@ -29,6 +29,12 @@
         <header class="exam-attempt-header">
             <div><h1>@_detail.TaskTitle</h1><p>第 @_detail.AttemptNo 次作答 · 服务器截止 @TimeFormat.Display(_detail.DeadlineAt)</p></div>
             <div class="exam-timer @(_remaining <= TimeSpan.FromMinutes(5) ? "exam-timer--warning" : null)"><small>服务器剩余时间</small><time role="timer" aria-live="off">@ExamLabels.Countdown(_remaining)</time></div>
+            <div class="exam-attempt-progress" role="progressbar" aria-label="答题进度" aria-valuemin="0" aria-valuemax="@_questions.Count" aria-valuenow="@AnsweredCount">
+                <div class="exam-attempt-progress__meta"><span>已答 @AnsweredCount / @_questions.Count 题</span><span>@(AnsweredCount * 100 / Math.Max(1, _questions.Count))%</span></div>
+                <div class="exam-attempt-progress__track @(_remaining <= TimeSpan.FromMinutes(5) ? "exam-attempt-progress__track--urgent" : null)">
+                    <i style="width:@(AnsweredCount * 100 / Math.Max(1, _questions.Count))%"></i>
+                </div>
+            </div>
         </header>
         @if (!_online) { <Alert Kind="warning" Message="网络连接已中断。可继续在本页作答，内容会暂存在当前浏览器标签页；恢复连接后请确认自动保存成功。" /> }
         @if (_remaining <= TimeSpan.Zero) { <Alert Kind="warning" Message="考试时间已到，答案已停止编辑。请立即交卷；服务器保留 30 秒保存与交卷宽限，之后将自动交卷。" /> }
@@ -45,6 +51,10 @@
         }
         else
         {
+        <button type="button" class="exam-mobile-nav-toggle" aria-expanded="@_mobileNavOpen" aria-controls="attempt-question-nav" @onclick="() => _mobileNavOpen = !_mobileNavOpen">
+            答题卡（@AnsweredCount/@_questions.Count）
+            <span aria-hidden="true">@(_mobileNavOpen ? "▲" : "▼")</span>
+        </button>
         <div class="exam-attempt-layout">
             <div>
                 @foreach (var section in _detail.Paper.Sections)
@@ -91,7 +101,7 @@
                     </section>
                 }
             </div>
-            <aside class="card exam-question-nav" aria-label="题目导航">
+            <aside id="attempt-question-nav" class="card exam-question-nav @(_mobileNavOpen ? "is-open" : null)" aria-label="题目导航">
                 <h2>题目导航</h2>
                 <div class="exam-question-grid">
                     @foreach (var question in _questions)
@@ -128,8 +138,11 @@
     private HashSet<long> _dirty = [];
     private Dictionary<long, int> _questionNumbers = [];
     private List<AttemptQuestionDto> _questions = [];
-    private System.Timers.Timer? _countdownTimer;
-    private System.Timers.Timer? _saveTimer;
+    private PeriodicTimer? _countdownTimer;
+    private CancellationTokenSource? _countdownCts;
+    private Task? _countdownTask;
+    private CancellationTokenSource? _saveDebounceCts;
+    private Task? _saveDebounceTask;
     private SemaphoreSlim _saveGate = new(1, 1);
     private SemaphoreSlim _recoveryGate = new(1, 1);
     private CancellationTokenSource _lifetimeCancellation = new();
@@ -143,7 +156,6 @@
     private int _draftGeneration;
     private int _draftRevision;
     private int _lastDraftRevision = -1;
-    private int _tickRunning;
     private bool _authoritativeSync;
     private volatile bool _disposed;
     private bool _loading = true;
@@ -155,6 +167,7 @@
     private bool _jsInitialized;
     private bool _draftChecked;
     private bool _deadlineSaveHandled;
+    private bool _mobileNavOpen;
     private DateTime? _savedAt;
     private string? _loadError;
     private string? _saveError;
@@ -166,17 +179,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _saveTimer = new System.Timers.Timer(30_000);
-        _saveTimer.Elapsed += SaveTimerElapsed;
-        _saveTimer.AutoReset = false;
         await LoadAsync();
-    }
-
-    private async void SaveTimerElapsed(object? sender, System.Timers.ElapsedEventArgs args)
-    {
-        if (_disposed) return;
-        try { await InvokeAsync(() => SaveAnswersAsync()); }
-        catch (Exception ex) { if (!_disposed) { Logger.LogError(ex, "考生答卷自动保存失败"); await InvokeAsync(() => _saveError = "自动保存失败，请检查连接并手动保存。"); } }
     }
 
     private async Task LoadAsync(bool restoreDraft = true)
@@ -197,7 +200,7 @@
             _savedAnswers = new Dictionary<long, string?>(_answers);
             _dirty.Clear(); _saveMetadata = null; _savedAt = null; _draftChecked = !restoreDraft; _draftRevision++;
             _remaining = detail.DeadlineAt - Clock.UtcNow;
-            if (detail.Status == "InProgress") StartCountdown(); else _countdownTimer?.Stop();
+            if (detail.Status == "InProgress") StartCountdown(); else StopCountdown();
         }
         catch (Exception ex) { if (!_disposed && version == _loadVersion) { Logger.LogError(ex, "加载考生答卷失败"); _loadError = "答卷恢复失败，请检查连接后重试。"; } }
         finally { if (!_disposed && version == _loadVersion) _loading = false; }
@@ -205,37 +208,92 @@
 
     private void StartCountdown()
     {
-        if (_countdownTimer is not null) return;
-        _countdownTimer = new System.Timers.Timer(1_000);
-        _countdownTimer.Elapsed += CountdownElapsed;
-        _countdownTimer.Start();
+        if (_countdownTask is not null) return;
+        _countdownCts = new CancellationTokenSource();
+        _countdownTimer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _countdownTask = RunCountdownAsync(_countdownTimer, _countdownCts.Token);
     }
 
-    private async void CountdownElapsed(object? sender, System.Timers.ElapsedEventArgs args)
+    private void StopCountdown()
     {
-        if (_disposed || Interlocked.Exchange(ref _tickRunning, 1) != 0) return;
+        if (_countdownTask is null) return;
+        _countdownCts?.Cancel();
+        _countdownTimer?.Dispose();
+        _countdownTask = null;
+        _countdownCts?.Dispose();
+        _countdownCts = null;
+        _countdownTimer = null;
+    }
+
+    private async Task RunCountdownAsync(PeriodicTimer timer, CancellationToken ct)
+    {
         try
         {
-            await InvokeAsync(async () =>
+            while (await timer.WaitForNextTickAsync(ct))
             {
-                if (_disposed || _detail?.Status != "InProgress") { _countdownTimer?.Stop(); return; }
-                _remaining = _detail.DeadlineAt - Clock.UtcNow;
-                if (_remaining <= TimeSpan.Zero && !_deadlineSaveHandled)
+                if (_disposed) return;
+                try
                 {
-                    _deadlineSaveHandled = true;
-                    if (_dirty.Count > 0) await SaveAnswersAsync();
+                    await InvokeAsync(async () =>
+                    {
+                        try
+                        {
+                            if (_disposed || _detail?.Status != "InProgress") { StopCountdown(); return; }
+                            _remaining = _detail.DeadlineAt - Clock.UtcNow;
+                            if (_remaining <= TimeSpan.Zero && !_deadlineSaveHandled)
+                            {
+                                _deadlineSaveHandled = true;
+                                if (_dirty.Count > 0) await SaveAnswersAsync();
+                            }
+                            if (_remaining <= TimeSpan.FromSeconds(-30))
+                            {
+                                if (_dirty.Count > 0 && !await SaveAnswersAsync()) return;
+                                await LoadAuthoritativeAsync();
+                                if (_disposed) return;
+                                if (_detail?.Status == "InProgress") StopCountdown();
+                            }
+                        }
+                        finally { if (!_disposed) StateHasChanged(); }
+                    });
                 }
-                if (_remaining <= TimeSpan.FromSeconds(-30))
-                {
-                    if (_dirty.Count > 0 && !await SaveAnswersAsync()) return;
-                    await LoadAuthoritativeAsync();
-                    if (_disposed) return;
-                    if (_detail?.Status == "InProgress") _countdownTimer?.Stop();
-                }
-            });
+                catch (Exception ex) { if (!_disposed) Logger.LogError(ex, "更新考生倒计时失败"); }
+            }
         }
-        catch (Exception ex) { if (!_disposed) Logger.LogError(ex, "更新考生倒计时失败"); }
-        finally { Volatile.Write(ref _tickRunning, 0); }
+        catch (OperationCanceledException) { }
+    }
+
+    private void RestartSaveDebounce()
+    {
+        _saveDebounceCts?.Cancel();
+        _saveDebounceCts?.Dispose();
+        _saveDebounceCts = new CancellationTokenSource();
+        _saveDebounceTask = RunSaveDebounceAsync(_saveDebounceCts.Token);
+    }
+
+    private async Task RunSaveDebounceAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            if (_disposed) return;
+            try
+            {
+                await InvokeAsync(async () =>
+                {
+                    await SaveAnswersAsync();
+                    if (!_disposed) StateHasChanged();
+                });
+            }
+            catch (Exception ex)
+            {
+                if (!_disposed)
+                {
+                    Logger.LogError(ex, "考生答卷自动保存失败");
+                    await InvokeAsync(() => { _saveError = "自动保存失败，请检查连接并手动保存。"; if (!_disposed) StateHasChanged(); });
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -311,7 +369,7 @@
         _answers[question.QuestionVersionId] = answer;
         if (string.Equals(_savedAnswers.GetValueOrDefault(question.QuestionVersionId), answer, StringComparison.Ordinal)) _dirty.Remove(question.QuestionVersionId); else _dirty.Add(question.QuestionVersionId);
         _saveError = null; _draftRevision++; _saveMetadata = null;
-        _saveTimer?.Stop(); _saveTimer?.Start();
+        RestartSaveDebounce();
         return Task.CompletedTask;
     }
 
@@ -356,12 +414,17 @@
         if (!online) { _message = null; StateHasChanged(); return; }
         if (wasOnline || !_draftChecked || _loading) return;
         await RecoverConnectionAsync();
+        if (!_disposed) StateHasChanged();
     }
 
     [JSInvokable]
     public async Task PageHidden()
     {
-        if (!_disposed && _dirty.Count > 0) await SaveAnswersAsync();
+        if (!_disposed && _dirty.Count > 0)
+        {
+            await SaveAnswersAsync();
+            if (!_disposed) StateHasChanged();
+        }
     }
 
     private async Task RecoverConnectionAsync()
@@ -433,7 +496,7 @@
             _draftChecked = true;
             _draftRevision++;
             _remaining = detail.DeadlineAt - Clock.UtcNow;
-            if (detail.Status == "InProgress") StartCountdown(); else _countdownTimer?.Stop();
+            if (detail.Status == "InProgress") StartCountdown(); else StopCountdown();
             if (_module is not null)
             {
                 try { await _module.InvokeVoidAsync("clearDraft", Id); }
@@ -493,8 +556,16 @@
         _loadVersion++;
         _draftGeneration++;
         _lifetimeCancellation.Cancel();
-        _countdownTimer?.Stop(); _countdownTimer?.Dispose();
-        _saveTimer?.Stop(); _saveTimer?.Dispose();
+        // 先取消并等待倒计时与自动保存防抖两个后台任务退出，再释放其余资源。
+        var countdown = _countdownTask;
+        StopCountdown();
+        if (countdown is not null) { try { await countdown; } catch (OperationCanceledException) { } }
+        var debounce = _saveDebounceTask;
+        _saveDebounceCts?.Cancel();
+        _saveDebounceCts?.Dispose();
+        _saveDebounceCts = null;
+        _saveDebounceTask = null;
+        if (debounce is not null) { try { await debounce; } catch (OperationCanceledException) { } }
         await _recoveryGate.WaitAsync(); _recoveryGate.Release();
         await _saveGate.WaitAsync(); _saveGate.Release();
         _saveGate.Dispose(); _recoveryGate.Dispose();

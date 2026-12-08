@@ -26,8 +26,11 @@
 .import-row-errors { color: var(--color-danger-ink); white-space: pre-line; }
 .import-row-warnings { color: var(--color-warning-ink); white-space: pre-line; }
 .import-exclude { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 44px; min-height: 44px; cursor: pointer; }
-.import-exclude input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-primary); flex: 0 0 auto; }
+.import-exclude input { width: 20px; height: 20px; margin: 0; flex: 0 0 auto; }
 .import-confirm-copy { margin-bottom: var(--space-3); font-weight: 600; }
+.import-mode-compare { margin: 0 0 var(--space-2); color: var(--color-ink-3); }
+.import-empty { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+.import-empty-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); margin-top: var(--space-3); }
 .loading-state.compact { min-height: 96px; }
 @media (max-width: 640px) {
   .import-card .card-header { align-items: stretch; flex-direction: column; }

@@ -5,15 +5,13 @@
 @implements IDisposable
 
 <a class="skip-link" href="#main-content">跳到主要内容</a>
-<div class="app-shell">
-    <aside id="main-navigation" @ref="_sidebar" class="sidebar @(_navOpen ? "is-open" : null)" aria-label="主导航" tabindex="-1" @onkeydown="HandleNavKeyDown">
-        <FluidSidebar />
-    </aside>
-    @if (_navOpen) { <button class="nav-scrim" aria-label="关闭导航" @onclick="CloseNavAsync"></button> }
+<div class="app-shell @(_isAttempt ? "app-shell--attempt" : null)">
+    <aside id="main-navigation" class="sidebar" aria-label="主导航" tabindex="-1"><FluidSidebar /></aside>
+    <button id="main-nav-scrim" type="button" class="nav-scrim" aria-label="关闭导航" hidden></button>
     <div class="main-column">
         <header class="topbar">
-            <button @ref="_menuButton" class="icon-button menu-button" aria-label="@(_navOpen ? "关闭导航" : "打开导航")" aria-controls="main-navigation" aria-expanded="@_navOpen" @onclick="ToggleNav"><Icon Name="menu" /></button>
-            <div class="topbar-context"><span class="context-dot" aria-hidden="true"></span>@_context</div>
+            <button id="main-nav-toggle" type="button" class="icon-button menu-button" aria-label="打开导航" aria-controls="main-navigation" aria-expanded="false"><Icon Name="menu" /></button>
+            <div class="topbar-context"><span class="context-dot" aria-hidden="true"></span><span class="context-text">@_context</span></div>
             <div class="topbar-actions">
                 <CommandPalette />
                 <ThemeSkySwitch />
@@ -45,11 +43,9 @@
 </div>
 
 @code {
-    private ElementReference _sidebar;
-    private ElementReference _menuButton;
-    private bool _navOpen;
     private string _context = "运营看板";
     private string _currentPath = "/";
+    private bool _isAttempt;
     private List<MobileTab> _mobileTabs = [];
 
     protected override async Task OnInitializedAsync()
@@ -84,8 +80,8 @@
         {
             _mobileTabs = [
                 new("/", "看板", "grid", true),
-                new("/exams/reports", "成绩", "grid", false),
-                new("/exams/tasks", "排行", "grid", false)
+                new("/exams/reports", "成绩", "chart", false),
+                new("/exams/tasks", "排行", "paper", false)
             ];
             return;
         }
@@ -102,9 +98,9 @@
 
         var tabs = new List<MobileTab> { new("/", "看板", "grid", true) };
         if (CurrentUser.HasPermission(Permissions.QuestionRead))
-            tabs.Add(new("/content/banks", "题库", "grid", false));
+            tabs.Add(new("/content/banks", "题库", "book", false));
         if (CurrentUser.HasPermission(Permissions.ExamTaskRead))
-            tabs.Add(new("/exams/tasks", "考试", "grid", false));
+            tabs.Add(new("/exams/tasks", "考试", "paper", false));
         if (CurrentUser.HasPermission(Permissions.ExamTaskCreate))
             tabs.Add(new("/exams/quick-publish", "发考", "plus", false));
         _mobileTabs = tabs;
@@ -115,6 +111,7 @@
         var path = new Uri(Navigation.Uri).AbsolutePath;
         _currentPath = path.TrimEnd('/');
         if (string.IsNullOrEmpty(_currentPath)) _currentPath = "/";
+        _isAttempt = path.StartsWith("/exams/attempts/", StringComparison.OrdinalIgnoreCase);
         _context = path switch
         {
             "/" => "运营看板",
@@ -144,26 +141,6 @@
     {
         UpdateContext();
         StateHasChanged();
-    }
-
-    private async Task ToggleNav()
-    {
-        _navOpen = !_navOpen;
-        await InvokeAsync(StateHasChanged);
-        if (_navOpen) await _sidebar.FocusAsync();
-    }
-
-    private void CloseNav() => _navOpen = false;
-
-    private async Task CloseNavAsync()
-    {
-        CloseNav();
-        await _menuButton.FocusAsync();
-    }
-
-    private async Task HandleNavKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") await CloseNavAsync();
     }
 
     public void Dispose() => Navigation.LocationChanged -= HandleLocationChanged;

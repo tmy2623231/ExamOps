@@ -3,8 +3,10 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div @ref="_root" class="ux u021-compact @(_isDark ? "is-night" : null)">
-    <button class="u021-sw" type="button" role="switch" aria-checked="@(_isDark ? "true" : "false")" aria-label="切换浅色或深色主题" title="切换浅色 / 深色主题">
+@* is-night / aria-checked are owned by the head script in App.razor and ThemeSkySwitch.razor.js.
+   No dynamic bindings here: Blazor hydration must not overwrite them on the first frame. *@
+<div @ref="_root" class="ux u021-compact">
+    <button class="u021-sw" type="button" role="switch" aria-checked="false" aria-label="切换浅色或深色主题" title="切换浅色 / 深色主题">
         <span class="u021-halo" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="u021-stars" aria-hidden="true">
             <i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i>
@@ -17,8 +19,6 @@
 @code {
     private ElementReference _root;
     private IJSObjectReference? _module;
-    private DotNetObjectReference<ThemeSkySwitch>? _dotNetRef;
-    private bool _isDark;
     private bool _disposed;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -26,21 +26,7 @@
         if (!firstRender || _disposed) return;
         _module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Shared/ThemeSkySwitch.razor.js");
         if (_disposed) { await _module.DisposeAsync(); return; }
-        _dotNetRef = DotNetObjectReference.Create(this);
-        var dark = await _module.InvokeAsync<bool>("init", _root, _dotNetRef);
-        if (!_disposed && dark != _isDark)
-        {
-            _isDark = dark;
-            StateHasChanged();
-        }
-    }
-
-    [JSInvokable]
-    public void OnThemeChanged(bool dark)
-    {
-        if (_disposed || _isDark == dark) return;
-        _isDark = dark;
-        StateHasChanged();
+        await _module.InvokeVoidAsync("init", _root);
     }
 
     public async ValueTask DisposeAsync()
@@ -55,6 +41,5 @@
             }
             catch (JSDisconnectedException) { }
         }
-        _dotNetRef?.Dispose();
     }
 }

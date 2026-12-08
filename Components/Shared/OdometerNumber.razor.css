@@ -4,8 +4,9 @@
   align-items: flex-start;
   height: 40px;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
-  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  /* 遮罩取 alpha：currentColor 需保持不透明（--ux-ink → --color-ink 当前为不透明 hex） */
+  -webkit-mask-image: linear-gradient(transparent, currentColor 14%, currentColor 86%, transparent);
+  mask-image: linear-gradient(transparent, currentColor 14%, currentColor 86%, transparent);
   font-size: 32px;
   font-weight: 800;
   letter-spacing: -0.03em;

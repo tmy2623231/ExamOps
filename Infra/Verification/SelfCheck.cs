@@ -1,0 +1,201 @@
+using System.Net;
+using System.Security.Claims;
+using ExamOps.BLL;
+using ExamOps.Infra;
+using ExamOps.Infra.Auth;
+using ExamOps.Infra.Background;
+using ExamOps.Infra.Ui;
+using ExamOps.Model.Common;
+using ExamOps.Model.Dtos;
+using ExamOps.Model.Enums;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace ExamOps.Infra.Verification;
+
+public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
+{
+    private int _checks;
+
+    public void Run()
+    {
+        Check(DepartmentPath.BuildChildPath("", []) == "001.", "root department path");
+        Check(DepartmentPath.BuildChildPath("001.", []) == "001.001.", "first child path");
+        Check(DepartmentPath.BuildChildPath("001.001.", [1, 3]) == "001.001.004.", "next sibling path");
+        Check(AnswerValidator.Grade("SingleChoice", ["A"], ["A"]).IsCorrect, "single choice correct");
+        Check(!AnswerValidator.Grade("SingleChoice", ["B"], ["A"]).IsCorrect, "single choice wrong");
+        Check(!AnswerValidator.Grade("MultipleChoice", ["A"], ["A", "B"]).IsCorrect, "multiple choice has no partial credit");
+        Check(AnswerValidator.Grade("MultipleChoice", ["B", "A", "A"], ["A", "B"]).IsCorrect, "multiple choice exact set");
+        Check(AnswerValidator.Grade("TrueFalse", ["正确"], ["A"]).IsCorrect, "judgment maps 正确 to A");
+        Check(!AnswerValidator.Grade("FillBlank", ["x"], ["x"]).IsValid, "unsupported type rejected");
+        Check(DataScopeRules.IsValidScopeType("All") && DataScopeRules.IsValidScopeType("Self"), "valid role scopes");
+        Check(DataScopeRules.RequiresDepartmentAnchor("DepartmentSubtree"), "department scope requires anchor");
+        Check(!DataScopeRules.RequiresDepartmentAnchor("Assigned"), "assigned scope has no department anchor");
+        Check(DataScopeRules.MatchesDepartment("Department", 2, "001.002.", 2, "001.002.")
+            && !DataScopeRules.MatchesDepartment("Department", 3, "001.002.001.", 2, "001.002."),
+            "department scope excludes children");
+        Check(DataScopeRules.MatchesDepartment("DepartmentSubtree", 3, "001.002.001.", 2, "001.002."),
+            "department subtree scope includes children");
+        CheckCircuitUserFallback();
+        CheckCleanup();
+        CheckQrCapacity();
+        CheckLanProbe();
+        CheckStaticVersion();
+        CheckSchemaVersion();
+        CheckPeriodicBase();
+        CheckMustChangePasswordPaths();
+        Console.WriteLine($"Self-check passed: {_checks} assertions.");
+    }
+
+    private void CheckCircuitUserFallback()
+    {
+        var accessor = new CircuitFallbackPrincipalAccessor(42, "circuit-user", "电路用户");
+        var currentUser = new CurrentUserService(
+            userId => Task.FromResult<CurrentUserData?>(new CurrentUserData(
+                userId, "circuit-user", "电路用户", "Active", 1,
+                [Permissions.DepartmentRead], [], [], false)),
+            accessor);
+        currentUser.LoadAsync().GetAwaiter().GetResult();
+        Check(currentUser.IsAuthenticated && currentUser.HasPermission(Permissions.DepartmentRead),
+            "current user resolves authenticated Blazor circuit principal when HttpContext is null");
+    }
+
+    private void CheckCleanup()
+    {
+        var root = Path.Combine(environment.ContentRootPath, "Data", "tmp", "cleanup-self-check");
+        var tmp = Path.Combine(root, "tmp");
+        var export = Path.Combine(root, "export");
+        Directory.CreateDirectory(tmp);
+        Directory.CreateDirectory(export);
+        var oldFile = Path.Combine(tmp, "old.tmp");
+        var currentFile = Path.Combine(export, "current.tmp");
+        File.WriteAllText(oldFile, "old");
+        File.WriteAllText(currentFile, "current");
+        File.SetLastWriteTimeUtc(oldFile, clock.UtcNow.AddHours(-3));
+        try
+        {
+            using var cleanup = new DataCleanupService(Path.Combine(root, "logs"), export, tmp,
+                30, 24, 1, clock, NullLogger<DataCleanupService>.Instance);
+            cleanup.CleanupAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Check(!File.Exists(oldFile) && File.Exists(currentFile), "retention removes only expired files");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private void CheckQrCapacity()
+    {
+        var ascii134 = new string('A', 134);
+        Check(QrSvgGenerator.GenerateSvg(ascii134).Contains("</svg>"), "qr accepts 134-byte ASCII payload");
+        Check(ThrowsInvalidOperation(() => QrSvgGenerator.GenerateSvg(new string('A', 135))),
+            "qr rejects 135-byte ASCII payload");
+        Check(ThrowsInvalidOperation(() => QrSvgGenerator.GenerateSvg(new string('中', 60))),
+            "qr rejects 60 Chinese chars (180 UTF-8 bytes)");
+    }
+
+    private void CheckLanProbe()
+    {
+        var lan = LanAddressProbe.TryGetPrimaryLanIPv4();
+        Check(lan is null || (IPAddress.TryParse(lan, out var ip) && !IPAddress.IsLoopback(ip)),
+            "lan probe returns null or valid non-loopback IPv4");
+
+        var candidates = new List<LanAddressProbe.LanCandidate>
+        {
+            new(IPAddress.Parse("192.168.1.20"), "Ethernet Realtek Gaming 2.5GbE", true),
+            new(IPAddress.Parse("10.8.0.2"), "wsl virtual switch", true),
+            new(IPAddress.Parse("172.20.0.1"), "Hyper-V Virtual Ethernet Adapter", true),
+            new(IPAddress.Parse("100.64.0.5"), "Ethernet Intel I211", false),
+            new(IPAddress.Parse("192.168.56.10"), "VirtualBox Host-Only Network", false)
+        };
+        var ranked = LanAddressProbe.Rank(candidates).ToArray();
+        Check(ranked[0].Address.ToString() == "192.168.1.20", "lan rank prefers gateway + 192.168/16 candidate");
+        Check(ranked.Select(c => c.Address.ToString()).SequenceEqual(
+                ["192.168.1.20", "10.8.0.2", "172.20.0.1", "100.64.0.5", "192.168.56.10"]),
+            "lan rank orders by gateway, RFC1918 range and virtual nic penalty");
+        Check(ranked.Select(c => c.Score).SequenceEqual([1300, 700, 600, 0, -200]),
+            "lan rank scores match gateway/private/virtual rules");
+        Check(LanAddressProbe.Rank(
+                [new LanAddressProbe.LanCandidate(IPAddress.Parse("203.0.113.9"), "Ethernet Dock", false)])
+            .Single().Address.ToString() == "203.0.113.9",
+            "lan rank keeps gateway-less non-private fallback candidate");
+        Check(!LanAddressProbe.Rank([]).Any(), "lan rank yields no candidates for empty input");
+    }
+
+    private void CheckStaticVersion()
+    {
+        var version = StaticAssets.Version;
+        Check(!string.IsNullOrWhiteSpace(version) && version.All(c => c is >= '0' and <= '9' || c == '.'),
+            "static assets version is digits and dots only");
+    }
+
+    private void CheckSchemaVersion()
+        => Check(SchemaVersion.Expected == "1.1.0", "schema version constant is 1.1.0");
+
+    private void CheckPeriodicBase()
+    {
+        var svc = new TestPeriodicService();
+        svc.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+        Task.Delay(200).GetAwaiter().GetResult();
+        svc.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+        Check(svc.Ticks >= 1, "periodic base ticks immediately and stops cleanly");
+    }
+
+    private void CheckMustChangePasswordPaths()
+    {
+        Check(MustChangePasswordMiddleware.IsAllowedPath("/account/password"),
+            "must-change-password allows the forced password page itself");
+        Check(MustChangePasswordMiddleware.IsAllowedPath("/Components/Layout/FluidSidebar.razor.js"),
+            "must-change-password allows colocated sidebar razor.js module");
+        Check(MustChangePasswordMiddleware.IsAllowedPath("/Components/Shared/ThemeSkySwitch.razor.js"),
+            "must-change-password allows colocated theme switch razor.js module");
+        Check(!MustChangePasswordMiddleware.IsAllowedPath("/"),
+            "must-change-password intercepts the home page");
+        Check(!MustChangePasswordMiddleware.IsAllowedPath("/exams/quick-publish"),
+            "must-change-password intercepts exam pages");
+        Check(!MustChangePasswordMiddleware.IsAllowedPath("/api/question-banks/template"),
+            "must-change-password intercepts api endpoints");
+    }
+
+    private static bool ThrowsInvalidOperation(Action action)
+    {
+        try { action(); return false; }
+        catch (InvalidOperationException) { return true; }
+    }
+
+    private sealed class TestPeriodicService : PeriodicHostedServiceBase
+    {
+        private int _ticks;
+        public TestPeriodicService() : base(TimeSpan.FromMilliseconds(50)) { }
+        public int Ticks => _ticks;
+        protected override bool RunImmediately => true;
+        protected override Task TickAsync(CancellationToken ct)
+        {
+            Interlocked.Increment(ref _ticks);
+            return Task.CompletedTask;
+        }
+    }
+
+    private void Check(bool condition, string name)
+    {
+        if (!condition) throw new InvalidOperationException($"Self-check failed: {name}");
+        _checks++;
+    }
+
+    private sealed class CircuitFallbackPrincipalAccessor(long userId, string username, string displayName) : IUserPrincipalAccessor
+    {
+        private ClaimsPrincipal? _resolved;
+        public ClaimsPrincipal? CurrentPrincipal => _resolved;
+
+        public Task<ClaimsPrincipal?> ResolvePrincipalAsync()
+        {
+            _resolved = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("examops_user_id", userId.ToString()),
+                new Claim(ClaimTypes.NameIdentifier, username),
+                new Claim(ClaimTypes.Name, displayName)
+            ], "ExamOps.Circuit"));
+            return Task.FromResult<ClaimsPrincipal?>(_resolved);
+        }
+
+        public AuditRequestInfo GetRequestInfo() => new(null, null, null);
+    }
+}

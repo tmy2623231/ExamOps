@@ -10,33 +10,11 @@ public sealed class DataCleanupService(
     int exportHours,
     int tmpHours,
     IClock clock,
-    ILogger<DataCleanupService> logger) : IHostedService, IDisposable
+    ILogger<DataCleanupService> logger) : PeriodicHostedServiceBase(TimeSpan.FromHours(6))
 {
-    private readonly CancellationTokenSource _stopping = new();
-    private Task? _loop;
+    protected override bool RunImmediately => true;
 
-    public Task StartAsync(CancellationToken cancellationToken)
-    {
-        _loop = Task.Run(() => RunAsync(_stopping.Token), CancellationToken.None);
-        return Task.CompletedTask;
-    }
-
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        await _stopping.CancelAsync();
-        if (_loop is not null) await _loop.WaitAsync(cancellationToken);
-        Dispose();
-    }
-
-    public void Dispose() => _stopping.Dispose();
-
-    private async Task RunAsync(CancellationToken cancellationToken)
-    {
-        await CleanupAsync(cancellationToken);
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
-        while (await timer.WaitForNextTickAsync(cancellationToken))
-            await CleanupAsync(cancellationToken);
-    }
+    protected override Task TickAsync(CancellationToken ct) => CleanupAsync(ct);
 
     public Task CleanupAsync(CancellationToken cancellationToken)
         => Task.Run(() => Cleanup(cancellationToken), cancellationToken);

@@ -1,43 +1,64 @@
-/* ExamOps Design Tokens (Swiss Navy Light & Dark) + Lucian UX/UI Prompt --ux-* Mapping
+/* ExamOps Design Tokens (Carbon Ink · Saturated Yellow · Signal Orange, high contrast)
+   + Lucian UX/UI Prompt --ux-* Mapping
    Lucian UX/UI Prompt theme tokens · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/ */
 :root {
-  color-scheme: light;
-  --color-bg: #F8FAFC;
+  /* Base stays "light dark" (never pin a scheme as root default); [data-theme] below pins the app theme. */
+  color-scheme: light dark;
+
+  /* Light · warm paper surfaces + carbon ink */
+  --color-bg: #F4F2EB;
   --color-surface: #FFFFFF;
-  --color-surface-2: #F1F5F9;
-  --color-surface-3: #E2E8F0;
-  --color-ink: #0F172A;
-  --color-text: #0F172A;
-  --color-ink-2: #475569;
-  --color-ink-3: #64748B;
-  --color-border: #E2E8F0;
-  --color-border-strong: #CBD5E1;
-  --color-primary: #1E3A8A;
-  --color-primary-hover: #172E6E;
-  --color-primary-active: #14265A;
-  --color-primary-soft: rgba(30, 58, 138, 0.09);
-  --color-on-primary: #FFFFFF;
-  --color-secondary: #2563EB;
-  --color-accent: #2563EB;
+  --color-surface-2: #ECE9DF;
+  --color-surface-3: #DEDACF;
+  --color-ink: #0D0E11;
+  --color-text: #0D0E11;
+  --color-ink-2: #32363F;
+  --color-ink-3: #5A606D;
+  --color-border: #D6D2C4;
+  --color-border-strong: #B6B09E;
+  --color-border-ink: #0D0E11;
+
+  /* 1st primary · saturated yellow — always paired with carbon ink, NEVER white */
+  --color-primary: #F5C400;
+  --color-primary-hover: #E5B400;
+  --color-primary-active: #D1A400;
+  --color-primary-soft: rgba(245, 196, 0, 0.22);
+  --color-on-primary: #0D0E11;
+
+  /* 3rd accent · fluorescent orange signal */
+  --color-signal: #FF5500;
+  --color-signal-ink: #C83E00;
+  --color-signal-soft: rgba(255, 85, 0, 0.14);
+  --color-on-signal: #0D0E11;
+  --color-secondary: #FF5500;
+  --color-accent: #FF5500;
   --color-on-accent: #FFFFFF;
-  --color-accent-ink: #1E3A8A;
-  --color-success: #0F766E;
-  --color-success-ink: #115E59;
-  --color-success-soft: #CCFBF1;
+  --color-accent-ink: #0D0E11;
+
+  --color-link: #0D0E11;
+  --color-link-hover: #C83E00;
+  --color-focus: #FF5500;
+  --color-success: #0F8A5F;
+  --color-success-ink: #0B6A49;
+  --color-success-soft: #DCFCE7;
   --color-warning: #B45309;
-  --color-warning-ink: #92400E;
-  --color-warning-soft: #FEF3C7;
-  --color-danger: #DC2626;
+  --color-warning-ink: #854D0E;
+  --color-warning-soft: #FEF08A;
+  --color-danger: #D92D20;
   --color-danger-ink: #991B1B;
   --color-danger-soft: #FEE2E2;
-  --color-info: #0369A1;
-  --color-info-soft: #E0F2FE;
-  --color-focus: #2563EB;
-  --color-backdrop: rgba(15, 23, 42, 0.46);
+  --color-on-danger: #FFFFFF;
+  --color-info: #0D0E11;
+  --color-info-soft: rgba(245, 196, 0, 0.28);
+  --color-backdrop: rgba(13, 14, 17, 0.5);
+
+  /* Sky switch illustration (theme-independent hues) */
   --color-sky-day-top: #5DB7FF;
   --color-sky-day-bottom: #9ED8FF;
   --color-sky-night-top: #141A3A;
   --color-sky-night-bottom: #232C5C;
+  --color-sky-cloud: #FFFFFF;
+  --color-sky-star: #FFF8D6;
   --color-sun-1: #FFF1A8;
   --color-sun-2: #FFD23F;
   --color-sun-3: #F8A91E;
@@ -46,6 +67,26 @@
   --color-moon-3: #A9B0C2;
   --color-moon-crater: #A3AABC;
   --color-cloud-back: #E3F1FF;
+
+  /* Side rail · light: warm paper + carbon ink (switches with theme) */
+  --sidebar-bg: #FFFFFF;
+  --sidebar-surface-2: #ECE9DF;
+  --sidebar-border: #D6D2C4;
+  --sidebar-control-border: #767C88;
+  --sidebar-ink: #0D0E11;
+  --sidebar-ink-2: #32363F;
+  --sidebar-ink-3: #5A606D;
+  --sidebar-active-bg: rgba(245, 196, 0, 0.24);
+  --sidebar-active-ink: #0D0E11;
+  --sidebar-active-bar: #0D0E11;
+
+  /* Always-dark brand pane (theme-independent, used by Login) */
+  --brand-ink: #F5F5F0;
+  --brand-ink-2: #C2C6CE;
+  --brand-ink-3: #8E95A2;
+  --brand-carbon: #0D0E11;
+  --brand-yellow: #FFD600;
+  --brand-orange: #FF5500;
 
   --font-sans: "Inter", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
@@ -83,9 +124,9 @@
   --radius-xl: 18px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 10px 26px -12px rgba(15, 23, 42, 0.16), 0 2px 6px -2px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 24px 60px -20px rgba(15, 23, 42, 0.28);
+  --shadow-sm: 0 1px 2px rgba(13, 14, 17, 0.05), 0 1px 1px rgba(13, 14, 17, 0.03);
+  --shadow-md: 0 10px 26px -12px rgba(13, 14, 17, 0.16), 0 2px 6px -2px rgba(13, 14, 17, 0.06);
+  --shadow-lg: 0 24px 60px -20px rgba(13, 14, 17, 0.28);
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
@@ -100,7 +141,8 @@
   --z-toast: 1100;
   --z-nav: 100;
 
-  /* Lucian UX/UI --ux-* token bridge */
+  /* Lucian UX/UI --ux-* token bridge (light).
+     --ux-accent maps to the signal-ink pair so accents/focus stay ≥4.5:1 on paper surfaces. */
   --ux-page: var(--color-bg);
   --ux-surface: var(--color-surface);
   --ux-surface-2: var(--color-surface-2);
@@ -108,68 +150,115 @@
   --ux-ink: var(--color-ink);
   --ux-ink-2: var(--color-ink-2);
   --ux-ink-3: var(--color-ink-3);
-  --ux-line: rgba(15, 23, 42, 0.09);
-  --ux-line-2: rgba(15, 23, 42, 0.16);
-  --ux-accent: var(--color-primary);
+  --ux-line: rgba(13, 14, 17, 0.10);
+  --ux-line-2: rgba(13, 14, 17, 0.18);
+  --ux-accent: var(--color-signal-ink);
   --ux-accent-2: var(--color-secondary);
-  --ux-accent-soft: var(--color-primary-soft);
-  --ux-accent-ink: var(--color-on-primary);
+  --ux-accent-soft: var(--color-signal-soft);
+  --ux-accent-ink: var(--color-on-accent);
   --ux-mint: var(--color-success);
   --ux-warn: var(--color-warning);
   --ux-danger: var(--color-danger);
   --ux-glass: rgba(255, 255, 255, 0.72);
   --ux-glass-line: rgba(255, 255, 255, 0.9);
-  --ux-shadow: rgba(15, 23, 42, 0.14);
-  --ux-shadow-strong: rgba(15, 23, 42, 0.28);
-  --ux-grad: linear-gradient(120deg, var(--color-primary), var(--color-secondary) 55%, var(--color-success));
+  --ux-shadow: rgba(13, 14, 17, 0.14);
+  --ux-shadow-strong: rgba(13, 14, 17, 0.28);
+  --ux-grad: linear-gradient(120deg, var(--brand-yellow) 0%, var(--brand-orange) 100%);
   --ux-ease: var(--ease-out);
   --ux-spring: var(--ease-spring);
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #0B1120;
-  --color-surface: #111827;
-  --color-surface-2: #1E293B;
-  --color-surface-3: #273449;
-  --color-ink: #F1F5F9;
-  --color-text: #F1F5F9;
-  --color-ink-2: #CBD5E1;
-  --color-ink-3: #94A3B8;
-  --color-border: rgba(148, 163, 184, 0.16);
-  --color-border-strong: rgba(148, 163, 184, 0.28);
-  --color-primary: #60A5FA;
-  --color-primary-hover: #93C5FD;
-  --color-primary-active: #3B82F6;
-  --color-primary-soft: rgba(96, 165, 250, 0.16);
-  --color-on-primary: #0B1120;
-  --color-secondary: #38BDF8;
-  --color-accent: #60A5FA;
-  --color-on-accent: #0B1120;
-  --color-accent-ink: #93C5FD;
-  --color-success: #34D399;
-  --color-success-ink: #6EE7B7;
-  --color-success-soft: rgba(52, 211, 153, 0.15);
-  --color-warning: #FBBF24;
-  --color-warning-ink: #FCD34D;
-  --color-warning-soft: rgba(251, 191, 36, 0.16);
-  --color-danger: #F87171;
+
+  --color-bg: #0B0C0E;
+  --color-surface: #14161A;
+  --color-surface-2: #1D2026;
+  --color-surface-3: #282C35;
+  --color-ink: #F7F8FA;
+  --color-text: #F7F8FA;
+  --color-ink-2: #CFD5DE;
+  --color-ink-3: #9BA3B2;
+  --color-border: rgba(255, 255, 255, 0.12);
+  --color-border-strong: rgba(255, 255, 255, 0.26);
+  --color-border-ink: #FFD600;
+
+  --color-primary: #FFD600;
+  --color-primary-hover: #FFE138;
+  --color-primary-active: #E6BE00;
+  --color-primary-soft: rgba(255, 214, 0, 0.16);
+  --color-on-primary: #0D0E11;
+
+  --color-signal: #FF5500;
+  --color-signal-ink: #FF7833;
+  --color-signal-soft: rgba(255, 85, 0, 0.20);
+  --color-on-signal: #0D0E11;
+  --color-secondary: #FF6A1A;
+  --color-accent: #FFD600;
+  --color-on-accent: #0D0E11;
+  --color-accent-ink: #FFD600;
+
+  --color-link: #FFD600;
+  --color-link-hover: #FF7833;
+  --color-focus: #FFD600;
+  --color-success: #22C55E;
+  --color-success-ink: #4ADE80;
+  --color-success-soft: rgba(34, 197, 94, 0.16);
+  --color-warning: #FFD600;
+  --color-warning-ink: #FFE44D;
+  --color-warning-soft: rgba(255, 214, 0, 0.16);
+  --color-danger: #FF4D4F;
   --color-danger-ink: #FCA5A5;
-  --color-danger-soft: rgba(248, 113, 113, 0.16);
-  --color-info: #38BDF8;
-  --color-info-soft: rgba(56, 189, 248, 0.16);
-  --color-focus: #60A5FA;
-  --color-backdrop: rgba(2, 6, 23, 0.72);
+  --color-danger-soft: rgba(255, 77, 79, 0.18);
+  --color-on-danger: #FFFFFF;
+  --color-info: #FF7833;
+  --color-info-soft: rgba(255, 85, 0, 0.18);
+  --color-backdrop: rgba(0, 0, 0, 0.72);
+
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 12px 28px -12px rgba(0, 0, 0, 0.55);
   --shadow-lg: 0 24px 64px -20px rgba(0, 0, 0, 0.75);
 
-  --ux-line: rgba(148, 163, 184, 0.14);
-  --ux-line-2: rgba(148, 163, 184, 0.26);
-  --ux-glass: rgba(17, 24, 39, 0.72);
-  --ux-glass-line: rgba(148, 163, 184, 0.22);
+  /* Side rail · dark: carbon ink (switches with theme) */
+  --sidebar-bg: #111317;
+  --sidebar-surface-2: #1C1F26;
+  --sidebar-border: rgba(255, 255, 255, 0.10);
+  --sidebar-control-border: rgba(255, 255, 255, 0.38);
+  --sidebar-ink: #F5F5F0;
+  --sidebar-ink-2: #C2C6CE;
+  --sidebar-ink-3: #8E95A2;
+  --sidebar-active-bg: rgba(255, 214, 0, 0.16);
+  --sidebar-active-ink: #FFD600;
+  --sidebar-active-bar: var(--ux-grad);
+
+  /* Lucian UX/UI --ux-* token bridge — fully redeclared for the dark flagship state */
+  --ux-page: var(--color-bg);
+  --ux-surface: var(--color-surface);
+  --ux-surface-2: var(--color-surface-2);
+  --ux-surface-3: var(--color-surface-3);
+  --ux-ink: var(--color-ink);
+  --ux-ink-2: var(--color-ink-2);
+  --ux-ink-3: var(--color-ink-3);
+  --ux-line: rgba(255, 255, 255, 0.10);
+  --ux-line-2: rgba(255, 255, 255, 0.20);
+  --ux-accent: var(--color-signal-ink);
+  --ux-accent-2: var(--color-secondary);
+  --ux-accent-soft: var(--color-signal-soft);
+  --ux-accent-ink: var(--color-on-accent);
+  --ux-mint: var(--color-success);
+  --ux-warn: var(--color-warning);
+  --ux-danger: var(--color-danger);
+  --ux-glass: rgba(20, 22, 26, 0.72);
+  --ux-glass-line: rgba(255, 255, 255, 0.16);
   --ux-shadow: rgba(0, 0, 0, 0.45);
   --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+  --ux-grad: linear-gradient(120deg, var(--brand-yellow) 0%, var(--brand-orange) 100%);
+  --ux-ease: var(--ease-out);
+  --ux-spring: var(--ease-spring);
 }
 
 .ux, .ux *, .ux *::before, .ux *::after { box-sizing: border-box; }
@@ -185,6 +274,14 @@
 :where(.ux) button { cursor: pointer; }
 .ux :focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 3px; }
 .ux [hidden] { display: none !important; }
+
+/* System forced-colors (Windows High Contrast) fallback: keep borders & focus visible. */
+@media (forced-colors: active) {
+  .btn { border: 1px solid ButtonText; }
+  .btn:disabled { border-color: GrayText; }
+  .card, .input, .select, .textarea, .modal-panel { border: 1px solid CanvasText; }
+  :where(button, a, [role="switch"]):focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .ux, .ux *, .ux *::before, .ux *::after,

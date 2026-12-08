@@ -1,11 +1,18 @@
-*, *::before, *::after { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
-*::-webkit-scrollbar { width: 0; height: 0; display: none; }
-html { font-family: var(--font-sans); font-size: 16px; line-height: var(--leading-base); color: var(--color-ink); background: var(--color-bg); -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+/* Legacy WebKit fallback for wide tables / long modals: show a slim scrollbar when
+   scrollbar-color is unsupported. No transition on scrollbar-color (WebKit flicker bug). */
+@supports not (scrollbar-color: auto) {
+  *, *::before, *::after { scrollbar-width: auto; }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: var(--radius-pill); }
+  *::-webkit-scrollbar-track { background: transparent; }
+}
+html { font-family: var(--font-sans); font-size: 16px; line-height: var(--leading-base); color: var(--color-ink); background: var(--color-bg); -webkit-font-smoothing: antialiased; accent-color: var(--color-signal); }
 body { margin: 0; min-width: 320px; }
 button, input, select, textarea { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
-a { color: var(--color-primary); text-decoration: none; }
-a:hover { color: var(--color-primary-hover); }
+a { color: var(--color-link); text-decoration: none; }
+a:hover { color: var(--color-link-hover); }
 img, svg { display: block; }
 h1, h2, h3, p { margin-top: 0; }
 :where(button, input, select, textarea, a, [tabindex]):focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }

@@ -29,10 +29,7 @@ public static class QrSvgGenerator
         while (version <= 6 && DataCodewordsL[version] < bytes.Length + 2)
             version++;
         if (version > 6)
-        {
-            bytes = Encoding.UTF8.GetBytes(text[..Math.Min(text.Length, 120)]);
-            version = 6;
-        }
+            throw new InvalidOperationException($"二维码内容超出 V6 容量（最多 134 字节 UTF-8，实际 {bytes.Length} 字节），请缩短链接或配置 EXAMOPS_PUBLIC_URL。");
 
         var size = 17 + 4 * version;
         var dataCapacity = DataCodewordsL[version];

@@ -1,0 +1,37 @@
+.exam-report-tabs-card { margin-bottom: var(--space-4); }
+.exam-report-tabs {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: var(--space-3) var(--space-4);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.exam-report-tabs::-webkit-scrollbar { display: none; }
+.exam-report-tab {
+  flex: none;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.exam-report-tab:hover {
+  border-color: var(--color-primary);
+  color: var(--color-ink);
+}
+.exam-report-tab:active { transform: scale(0.97); }
+.exam-report-tab[aria-pressed="true"] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 800;
+}
+.exam-report-tab:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }

@@ -228,7 +228,7 @@ public sealed class DashboardRepository
     {
         var schemaVersion = await db.Database
             .SqlQueryRaw<string>("SELECT schema_version AS \"Value\" FROM schema_meta WHERE id = 1")
-            .FirstOrDefaultAsync() ?? "1.1.0";
+            .FirstOrDefaultAsync() ?? SchemaVersion.Expected;
 
         var outboxPending = await db.OutboxMessages.AsNoTracking()
             .CountAsync(x => x.Status == "Pending" || x.Status == "Processing");

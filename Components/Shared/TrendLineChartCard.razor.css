@@ -146,7 +146,7 @@
   left: 3px;
   width: calc((100% - 6px) / var(--cnt, 3));
   border-radius: 8px;
-  background: var(--ux-surface);
+  background: var(--color-primary);
   box-shadow: 0 1px 4px -1px var(--ux-shadow-strong);
   transform: translateX(calc(var(--k, 0) * 100%));
   transition: transform 0.45s var(--ux-spring);
@@ -163,5 +163,5 @@
   color: var(--ux-ink-3);
   transition: color 0.2s;
 }
-.u096-rg button[aria-pressed="true"] { color: var(--ux-ink); }
+.u096-rg button[aria-pressed="true"] { color: var(--color-on-primary); font-weight: 800; }
 .u096-rg button:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 1px; border-radius: 8px; }

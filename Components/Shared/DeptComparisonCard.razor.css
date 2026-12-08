@@ -50,8 +50,8 @@
   border-radius: 50%;
   margin-right: 6px;
 }
-.u175-dot-a { background: var(--ux-accent); }
-.u175-dot-b { background: var(--ux-mint); }
+.u175-dot-a { background: var(--color-signal-ink); }
+.u175-dot-b { background: var(--color-primary); }
 
 .u175-compare { margin-top: 14px; display: grid; gap: 14px; }
 .u175-metric { display: grid; gap: 8px; }
@@ -76,8 +76,8 @@
   transition: left 0.7s var(--ux-spring);
   transform: translateX(-50%);
 }
-.u175-dot.a { background: var(--ux-accent); z-index: 2; }
-.u175-dot.b { background: var(--ux-mint); z-index: 1; }
+.u175-dot.a { background: var(--color-signal-ink); z-index: 2; }
+.u175-dot.b { background: var(--color-primary); z-index: 1; }
 
 .u175-values {
   display: flex;

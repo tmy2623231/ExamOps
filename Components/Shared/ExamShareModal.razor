@@ -1,5 +1,6 @@
 @using ExamOps.Infra.Ui
 @inject NavigationManager Navigation
+@inject IConfiguration Configuration
 @inject ToastService Toasts
 @inject IJSRuntime JS
 
@@ -8,9 +9,31 @@
         <div class="share-box">
             <p class="share-title"><strong>@TaskTitle</strong></p>
             <p class="field-hint">考生扫码或打开链接，登录后即可直达本场考试准备页。</p>
-            <div class="share-qr" aria-label="考试直达二维码">
-                @((MarkupString)_qrSvg)
-            </div>
+            @if (_isLoopbackHost)
+            {
+                <Alert Kind="warning" Message="当前链接指向本机地址，手机无法扫码访问；请通过局域网 IP 打开本页，或在环境变量中配置 EXAMOPS_PUBLIC_URL。" />
+                @if (!string.IsNullOrWhiteSpace(_publicUrlEnv))
+                {
+                    <div class="share-env-row">
+                        <code class="share-env-hint">@_publicUrlEnv</code>
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="CopyEnvAsync">复制环境变量</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="field-hint">未检测到可用的局域网 IPv4 地址，请在部署机上配置 EXAMOPS_PUBLIC_URL 后重启服务。</p>
+                }
+            }
+            @if (!string.IsNullOrWhiteSpace(_qrError))
+            {
+                <Alert Kind="danger" Message="@_qrError" />
+            }
+            else if (!string.IsNullOrWhiteSpace(_qrSvg))
+            {
+                <div class="share-qr" aria-label="考试直达二维码">
+                    @((MarkupString)_qrSvg)
+                </div>
+            }
             <div class="share-url-row">
                 <input class="input" type="text" readonly value="@_shareUrl" aria-label="考试直达链接" />
                 <button type="button" class="btn btn-primary" @onclick="CopyLinkAsync">复制链接</button>
@@ -30,15 +53,48 @@
 
     private string _shareUrl = "";
     private string _qrSvg = "";
+    private string? _qrError;
+    private string? _publicUrlEnv;
     private long _lastTaskId;
+    private bool _isLoopbackHost;
 
     protected override void OnParametersSet()
     {
         if (TaskId > 0 && TaskId != _lastTaskId)
         {
             _lastTaskId = TaskId;
-            _shareUrl = $"{Navigation.BaseUri.TrimEnd('/')}/exams/my?taskId={TaskId}";
-            _qrSvg = QrSvgGenerator.GenerateSvg(_shareUrl);
+            var configuredBase = Environment.GetEnvironmentVariable("EXAMOPS_PUBLIC_URL");
+            if (string.IsNullOrWhiteSpace(configuredBase))
+                configuredBase = Configuration["App:PublicBaseUrl"];
+            var baseUri = !string.IsNullOrWhiteSpace(configuredBase)
+                ? configuredBase.Trim().TrimEnd('/')
+                : Navigation.BaseUri.TrimEnd('/');
+            _shareUrl = $"{baseUri}/exams/my?taskId={TaskId}";
+            _isLoopbackHost = Uri.TryCreate(_shareUrl, UriKind.Absolute, out var uri)
+                && (string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uri.Host, "::1", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uri.Host, "0.0.0.0", StringComparison.Ordinal));
+            try
+            {
+                _qrSvg = QrSvgGenerator.GenerateSvg(_shareUrl);
+                _qrError = null;
+            }
+            catch (InvalidOperationException ex)
+            {
+                _qrSvg = "";
+                _qrError = ex.Message;
+            }
+            if (_isLoopbackHost)
+            {
+                var lanIp = LanAddressProbe.TryGetPrimaryLanIPv4();
+                var port = new Uri(Navigation.BaseUri).Port;
+                _publicUrlEnv = lanIp is null ? null : $"EXAMOPS_PUBLIC_URL=http://{lanIp}:{port}";
+            }
+            else
+            {
+                _publicUrlEnv = null;
+            }
         }
     }
 
@@ -52,6 +108,20 @@
         catch
         {
             await Toasts.InfoAsync("请手动复制输入框内的链接", _shareUrl);
+        }
+    }
+
+    private async Task CopyEnvAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_publicUrlEnv)) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _publicUrlEnv);
+            await Toasts.SuccessAsync("环境变量已复制", _publicUrlEnv);
+        }
+        catch
+        {
+            await Toasts.InfoAsync("请手动复制环境变量", _publicUrlEnv);
         }
     }
 }

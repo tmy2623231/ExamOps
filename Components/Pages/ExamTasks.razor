@@ -18,6 +18,12 @@
     @if (!string.IsNullOrWhiteSpace(_filterError)) { <Alert Kind="warning" Message="@_filterError" /> }
 
     <section class="card exam-toolbar" aria-label="考试任务筛选">
+        <div class="task-status-pills" role="group" aria-label="状态快捷切换">
+            <button type="button" class="task-status-pill" aria-pressed="@(_status == "" ? "true" : "false")" @onclick='() => ApplyStatusPill("")'>全部</button>
+            <button type="button" class="task-status-pill" aria-pressed="@(_status == "Published" ? "true" : "false")" @onclick='() => ApplyStatusPill("Published")'>进行中</button>
+            <button type="button" class="task-status-pill" aria-pressed="@(_status == "Draft" ? "true" : "false")" @onclick='() => ApplyStatusPill("Draft")'>草稿</button>
+            <button type="button" class="task-status-pill" aria-pressed="@(_status == "Closed" ? "true" : "false")" @onclick='() => ApplyStatusPill("Closed")'>已关闭</button>
+        </div>
         <div class="field"><label for="task-keyword">搜索名称或编码</label><input id="task-keyword" class="input" type="search" value="@_keyword" @oninput="OnKeywordInput" placeholder="输入关键词" autocomplete="off" /></div>
         <div class="field"><label for="task-department">部门</label><select id="task-department" class="select" @bind="_departmentId" @bind:after="FiltersChangedAsync"><option value="">全部部门</option>@foreach (var department in _departments) { <option value="@department.Id">@department.Name</option> }</select></div>
         <div class="field"><label for="task-status">状态</label><select id="task-status" class="select" @bind="_status" @bind:after="FiltersChangedAsync"><option value="">全部状态</option><option value="Draft">草稿</option><option value="Published">已发布</option><option value="Closed">已关闭</option><option value="Revoked">已撤回</option><option value="Archived">已归档</option></select></div>
@@ -117,6 +123,13 @@
             if (ReferenceEquals(_searchCancellation, cancellation)) _searchCancellation = null;
             cancellation.Dispose();
         }
+    }
+
+    private Task ApplyStatusPill(string status)
+    {
+        _status = status;
+        _pageIndex = 1;
+        return LoadAsync();
     }
 
     private Task FiltersChangedAsync() { _pageIndex = 1; return LoadAsync(); }

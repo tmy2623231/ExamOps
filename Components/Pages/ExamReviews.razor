@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @inject ExamReviewService Service
 @inject ILogger<ExamReviews> Logger
+@implements IAsyncDisposable
 
 <div class="exam-page">
     <PageHeader Title="答卷复核" Description="集中处理客观题格式异常、自动判分异议与作废申请；复核不会改变答卷状态。">
@@ -11,7 +12,7 @@
     @if (!string.IsNullOrWhiteSpace(_message)) { <Alert Kind="@_messageKind" Message="@_message" Dismissible="true" /> }
     <section class="card exam-toolbar" aria-label="复核筛选">
         <div class="field"><label for="review-type">复核类型</label><select id="review-type" class="select" @bind="_reviewType" @bind:after="FiltersChangedAsync"><option value="">全部类型</option><option value="@ReviewTypes.FormatAnomaly">格式异常</option><option value="@ReviewTypes.Dispute">判分异议</option><option value="@ReviewTypes.VoidRequest">作废申请</option></select></div>
-        <div class="field"><label for="review-attempt">答卷 ID</label><input id="review-attempt" class="input" type="number" min="1" value="@_attemptId" @oninput="OnAttemptInput" placeholder="可选" /></div>
+        <div class="field"><label for="review-attempt">答卷 ID</label><input id="review-attempt" class="input" type="number" min="1" value="@_attemptId" @oninput="OnAttemptInputAsync" placeholder="可选" /></div>
         <p class="field-hint">仅显示包含客观题且存在异常或复核记录的已交卷答卷。</p>
         <button type="button" class="btn btn-secondary" @onclick="ClearAsync"><Icon Name="refresh" />重置</button>
     </section>
@@ -64,6 +65,7 @@
     private string? _message;
     private string _messageKind = "info";
     private int _loadVersion;
+    private CancellationTokenSource? _searchCancellation;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -83,12 +85,39 @@
         finally { if (version == _loadVersion) _loading = false; }
     }
 
-    private void OnAttemptInput(ChangeEventArgs args)
+    private async Task OnAttemptInputAsync(ChangeEventArgs args)
     {
         _attemptId = args.Value?.ToString() ?? "";
         _pageIndex = 1;
+        _searchCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _searchCancellation = cancellation;
+        try
+        {
+            await Task.Delay(300, cancellation.Token);
+            await LoadAsync();
+        }
+        catch (OperationCanceledException) { return; }
+        finally
+        {
+            if (ReferenceEquals(_searchCancellation, cancellation)) _searchCancellation = null;
+            cancellation.Dispose();
+        }
     }
     private Task FiltersChangedAsync() { _pageIndex = 1; return LoadAsync(); }
     private Task ChangePageAsync(int page) { _pageIndex = page; return LoadAsync(); }
-    private async Task ClearAsync() { _reviewType = ""; _attemptId = ""; _pageIndex = 1; _message = null; await LoadAsync(); }
+    private async Task ClearAsync()
+    {
+        _searchCancellation?.Cancel();
+        _reviewType = ""; _attemptId = ""; _pageIndex = 1; _message = null;
+        await LoadAsync();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _loadVersion++;
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }

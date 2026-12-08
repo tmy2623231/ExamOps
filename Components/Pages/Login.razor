@@ -9,40 +9,61 @@
 @inject IHttpContextAccessor HttpContextAccessor
 @inject NavigationManager Navigation
 
-<section class="login-card card" aria-labelledby="login-title">
-    <div class="login-brand"><BrandLogo Size="lg" /><span><strong>ExamOps</strong><small>考试运营平台</small></span></div>
-    <div class="login-heading">
-        <h1 id="login-title">考试平台登录</h1>
-        <p>使用组织分配的账号继续。</p>
+<section class="login-split">
+    <aside class="login-brand-pane" aria-hidden="false">
+        <div class="login-brand-top">
+            <BrandLogo Size="lg" />
+            <span class="login-brand-name"><strong>ExamOps</strong><small>考试运营平台</small></span>
+        </div>
+        <div class="login-manifesto">
+            <p class="login-manifesto-title"><span class="login-accent">ExamOps</span> 考试运营平台</p>
+            <p class="login-tagline">从发考到放榜，一场考试的全流程闭环。</p>
+            <ul class="login-features">
+                <li><Icon Name="bolt" /><span>极速发考向导 — 组卷、分配、开考一气呵成</span></li>
+                <li><Icon Name="book" /><span>题库与组卷 — 分类版本演进与批量导入</span></li>
+                <li><Icon Name="chart" /><span>考务与成绩 — 分配复核、公布与报表</span></li>
+            </ul>
+        </div>
+        <p class="login-foot">SQL-first · PostgreSQL 17 · Blazor Server</p>
+    </aside>
+    <div class="login-pane">
+        <div class="login-theme"><ThemeSkySwitch /></div>
+        <section class="login-card card" aria-labelledby="login-title">
+            <div class="login-heading">
+                <h1 id="login-title">考试平台登录</h1>
+                <p>使用组织分配的账号继续。</p>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <Alert Kind="danger" Message="@_error" />
+            }
+            else if (string.Equals(Reason, "session_revoked", StringComparison.Ordinal))
+            {
+                <Alert Kind="warning" Message="当前账号已被停用或权限已变更，已安全下线，请重新登录。" />
+            }
+            <EditForm FormName="login" name="login" Model="Input" OnValidSubmit="LoginAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="validation-summary" />
+                <div class="field">
+                    <label for="username">账号</label>
+                    <InputText id="username" class="input" autocomplete="username" @bind-Value="Input.Username" placeholder="请输入账号" />
+                    <ValidationMessage For="() => Input.Username" class="field-error" />
+                </div>
+                <div class="field">
+                    <label for="password">密码</label>
+                    <InputText id="password" class="input" type="password" autocomplete="current-password" @bind-Value="Input.Password" placeholder="请输入密码" />
+                    <ValidationMessage For="() => Input.Password" class="field-error" />
+                </div>
+                <label class="login-remember">
+                    <InputCheckbox @bind-Value="Input.RememberMe" />
+                    <span>30 天内免登录</span>
+                </label>
+                <small class="login-remember-hint">不勾选则在关闭浏览器后失效；考场或公用电脑请勿勾选。</small>
+                <button type="submit" class="btn btn-primary w-full">登录</button>
+            </EditForm>
+            <p class="login-help">忘记密码或账号被停用，请联系组织管理员。</p>
+        </section>
     </div>
-    @if (!string.IsNullOrWhiteSpace(_error))
-    {
-        <Alert Kind="danger" Message="@_error" />
-    }
-    else if (string.Equals(Reason, "session_revoked", StringComparison.Ordinal))
-    {
-        <Alert Kind="warning" Message="当前账号已被停用或权限已变更，已安全下线，请重新登录。" />
-    }
-    <EditForm FormName="login" name="login" Model="Input" OnValidSubmit="LoginAsync" Enhance>
-        <DataAnnotationsValidator />
-        <ValidationSummary class="validation-summary" />
-        <div class="field">
-            <label for="username">账号</label>
-            <InputText id="username" class="input" autocomplete="username" @bind-Value="Input.Username" placeholder="请输入账号" />
-            <ValidationMessage For="() => Input.Username" class="field-error" />
-        </div>
-        <div class="field">
-            <label for="password">密码</label>
-            <InputText id="password" class="input" type="password" autocomplete="current-password" @bind-Value="Input.Password" placeholder="请输入密码" />
-            <ValidationMessage For="() => Input.Password" class="field-error" />
-        </div>
-        <label class="login-remember">
-            <InputCheckbox @bind-Value="Input.RememberMe" />
-            <span>30 天内免登录</span>
-        </label>
-        <button type="submit" class="btn btn-primary w-full">登录</button>
-    </EditForm>
-    <p class="login-help">忘记密码或账号被停用，请联系组织管理员。</p>
 </section>
 
 @code {
@@ -54,7 +75,6 @@
     protected override void OnInitialized()
     {
         Input ??= new();
-        Input.RememberMe = true;
     }
 
     private async Task LoginAsync()

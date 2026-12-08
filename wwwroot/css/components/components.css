@@ -38,8 +38,10 @@
   background: var(--color-surface-2);
   border-color: var(--color-ink-3);
 }
-.btn-danger { color: var(--color-on-primary); background: var(--color-danger); }
+.btn-danger { color: var(--color-on-danger); background: var(--color-danger); }
 .btn-danger:hover:not(:disabled) { background: var(--color-danger-ink); }
+.btn-signal { color: var(--color-on-signal); background: var(--color-signal); }
+.btn-signal:hover:not(:disabled) { background: var(--color-signal-ink); color: var(--color-on-accent); }
 .btn-ghost { min-height: 36px; padding: 0 var(--space-3); color: var(--color-ink-2); background: transparent; }
 .btn-ghost:hover:not(:disabled) { color: var(--color-ink); background: var(--color-surface-2); }
 .btn-sm { min-height: 34px; padding: 0 var(--space-3); font-size: var(--text-sm); }
@@ -133,7 +135,7 @@ select.select {
 }
 .input:focus, .select:focus, .textarea:focus {
   background-color: var(--color-surface);
-  border-color: var(--color-primary);
+  border-color: var(--color-focus);
   box-shadow: 0 0 0 3px var(--color-primary-soft);
   outline: none;
 }
@@ -164,7 +166,7 @@ select.select {
 }
 
 .checkbox-row { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 40px; padding: var(--space-2) 0; cursor: pointer; }
-.checkbox-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--color-primary); flex: 0 0 auto; }
+.checkbox-row input { width: 18px; height: 18px; margin-top: 2px; flex: 0 0 auto; }
 .checkbox-copy { display: grid; gap: 2px; }
 .checkbox-copy strong { font-size: var(--text-base); font-weight: 600; }
 .checkbox-copy small { color: var(--color-ink-3); font-size: var(--text-xs); }
@@ -228,7 +230,7 @@ select.select {
 .empty-state h3 { margin: 0; color: var(--color-ink); font-size: var(--text-lg); }
 .empty-state p { max-width: 420px; margin: 0; }
 .loading-state { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 180px; color: var(--color-ink-2); }
-.spinner { width: 20px; height: 20px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-primary); border-radius: 50%; animation: spin .7s linear infinite; }
+.spinner { width: 20px; height: 20px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-focus); border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .skeleton {

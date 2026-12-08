@@ -10,6 +10,7 @@ using ExamOps.Infra.Verification;
 using ExamOps.Model.Common;
 using ExamOps.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -29,7 +30,12 @@ public static class ServiceCollectionExtensions
         var uploadRoot = PathResolver.ResolveRoot(environment.ContentRootPath, configuration["Storage:UploadRoot"], "Data/uploads");
         var exportRoot = PathResolver.ResolveRoot(environment.ContentRootPath, configuration["Storage:ExportRoot"], "Data/export");
         var tmpRoot = PathResolver.ResolveRoot(environment.ContentRootPath, configuration["Storage:TmpRoot"], "Data/tmp");
-        foreach (var root in new[] { logRoot, uploadRoot, exportRoot, tmpRoot }) Directory.CreateDirectory(root);
+        var keyRoot = PathResolver.ResolveRoot(environment.ContentRootPath, configuration["Storage:KeyRoot"], "Data/keys");
+        foreach (var root in new[] { logRoot, uploadRoot, exportRoot, tmpRoot, keyRoot }) Directory.CreateDirectory(root);
+
+        services.AddDataProtection()
+            .SetApplicationName("ExamOps")
+            .PersistKeysToFileSystem(new DirectoryInfo(keyRoot));
 
         services.AddRazorComponents().AddInteractiveServerComponents();
         services.AddMvc(options =>
@@ -98,6 +104,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ResultReleaseService>();
         services.AddScoped<ExamMaintenanceService>();
         services.AddScoped<OutboxConsumerService>();
+        services.AddScoped<IUserPrincipalAccessor, UserPrincipalAccessor>();
         services.AddScoped<ICurrentUser, CurrentUserService>();
         services.AddScoped<DataScopeService>();
         services.AddScoped<OrganizationService>();
@@ -148,7 +155,7 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    public static (string LogRoot, string UploadRoot, string ExportRoot, string TmpRoot) ResolveDataRoots(WebApplicationBuilder builder)
+    public static (string LogRoot, string UploadRoot, string ExportRoot, string TmpRoot, string KeyRoot) ResolveDataRoots(WebApplicationBuilder builder)
     {
         var configuration = builder.Configuration;
         var root = builder.Environment.ContentRootPath;
@@ -156,6 +163,7 @@ public static class ServiceCollectionExtensions
             PathResolver.ResolveRoot(root, configuration["LoggingRoot"], "Data/logs"),
             PathResolver.ResolveRoot(root, configuration["Storage:UploadRoot"], "Data/uploads"),
             PathResolver.ResolveRoot(root, configuration["Storage:ExportRoot"], "Data/export"),
-            PathResolver.ResolveRoot(root, configuration["Storage:TmpRoot"], "Data/tmp"));
+            PathResolver.ResolveRoot(root, configuration["Storage:TmpRoot"], "Data/tmp"),
+            PathResolver.ResolveRoot(root, configuration["Storage:KeyRoot"], "Data/keys"));
     }
 }

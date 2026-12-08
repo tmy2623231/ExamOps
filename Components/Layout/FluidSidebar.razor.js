@@ -55,8 +55,24 @@ export function syncHighlight(root) {
   });
 }
 
+let compactWanted = null;
+
+function applySidebarWidth() {
+  // ≤960px 走移动端抽屉：始终回到 248px，绝不让桌面折叠态干扰移动端布局。
+  if (window.innerWidth <= 960) {
+    document.documentElement.style.setProperty("--sidebar-w", "248px");
+    return;
+  }
+  if (compactWanted !== null) {
+    document.documentElement.style.setProperty("--sidebar-w", compactWanted ? "76px" : "248px");
+  }
+}
+
+const onViewportResize = () => applySidebarWidth();
+
 export function setCompactMode(compact) {
-  document.documentElement.style.setProperty("--sidebar-w", compact ? "76px" : "248px");
+  compactWanted = compact;
+  applySidebarWidth();
 }
 
 export function init(root) {
@@ -129,6 +145,8 @@ export function init(root) {
   host.addEventListener("click", onClick);
   host.addEventListener("transitionend", onTransitionEnd);
   host.addEventListener("keydown", onKeyDown);
+  window.addEventListener("resize", onViewportResize);
+  applySidebarWidth();
 
   const ro = new ResizeObserver(() => {
     const target = state.hovered && isItemVisible(state.hovered) ? state.hovered : getActiveItem(root);
@@ -138,6 +156,62 @@ export function init(root) {
 
   placeHighlight(root, getActiveItem(root), true);
 
+  // 移动端抽屉（MainLayout 静态渲染）：document 级事件委托，元素按 id 惰性重查，兼容 Blazor 增强导航的 DOM patch。
+  const drawerEls = () => ({
+    aside: document.getElementById("main-navigation"),
+    toggle: document.getElementById("main-nav-toggle"),
+    scrim: document.getElementById("main-nav-scrim")
+  });
+
+  const drawerIsOpen = () => document.getElementById("main-navigation")?.classList.contains("is-open") ?? false;
+
+  const syncDrawerState = (open) => {
+    const { aside, toggle, scrim } = drawerEls();
+    if (!aside || !toggle || !scrim) return;
+    aside.classList.toggle("is-open", open);
+    scrim.classList.toggle("is-open", open);
+    scrim.hidden = !open;
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    toggle.setAttribute("aria-label", open ? "关闭导航" : "打开导航");
+  };
+
+  const openDrawer = () => {
+    if (drawerIsOpen()) return;
+    syncDrawerState(true);
+    drawerEls().aside?.focus({ preventScroll: true });
+    // immediate=true 直接落到激活项，避免高亮从 0px 飞入；isConnected 防断连后访问。
+    requestAnimationFrame(() => { if (root.isConnected) placeHighlight(root, getActiveItem(root), true); });
+  };
+
+  const closeDrawer = (refocus) => {
+    if (!drawerIsOpen()) return;
+    syncDrawerState(false);
+    if (refocus) drawerEls().toggle?.focus();
+  };
+
+  const onDocClick = (e) => {
+    if (window.innerWidth > 960) return;
+    if (!(e.target instanceof Element)) return;
+    if (e.target.closest("#main-nav-toggle")) {
+      if (drawerIsOpen()) closeDrawer(false); else openDrawer();
+      return;
+    }
+    if (e.target.closest("#main-nav-scrim")) { closeDrawer(true); return; }
+    if (drawerIsOpen() && e.target.closest("#main-navigation .u040-it")) closeDrawer(false);
+  };
+
+  const onDocKeyDown = (e) => {
+    if (e.key === "Escape" && drawerIsOpen()) closeDrawer(true);
+  };
+
+  const onDrawerResize = () => {
+    if (window.innerWidth > 960 && drawerIsOpen()) closeDrawer(false);
+  };
+
+  document.addEventListener("click", onDocClick);
+  document.addEventListener("keydown", onDocKeyDown);
+  window.addEventListener("resize", onDrawerResize);
+
   state.cleanup = () => {
     clearTimeout(state.settleTimer);
     host.removeEventListener("pointerover", onEnter);
@@ -145,6 +219,10 @@ export function init(root) {
     host.removeEventListener("click", onClick);
     host.removeEventListener("transitionend", onTransitionEnd);
     host.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("resize", onViewportResize);
+    document.removeEventListener("click", onDocClick);
+    document.removeEventListener("keydown", onDocKeyDown);
+    window.removeEventListener("resize", onDrawerResize);
     ro.disconnect();
   };
 }

@@ -34,4 +34,15 @@ public sealed class AdminBootstrap(
         await uow.SaveChangesAsync();
         return Result.Ok();
     }
+
+    public async Task<Result<bool>> InitializeIfEmptyAsync()
+    {
+        var user = await users.GetByUsernameTrackedAsync(uow.Db, "admin");
+        if (user is null) return Result<bool>.Fail("尚未执行 seed.sql", "ADMIN_NOT_FOUND");
+        if (!string.IsNullOrEmpty(user.PasswordHash)) return Result<bool>.Ok(false);
+        var result = await InitializeAsync();
+        return result.IsSuccess
+            ? Result<bool>.Ok(true)
+            : Result<bool>.Fail(result.Error ?? "管理员初始化失败", result.Code);
+    }
 }

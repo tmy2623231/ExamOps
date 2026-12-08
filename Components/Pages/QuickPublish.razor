@@ -6,6 +6,7 @@
 @inject QuickPublishService QuickPublishSvc
 @inject ExamTaskService TaskSvc
 @inject QuestionImportService ImportSvc
+@inject QuestionService QuestionSvc
 @inject OrganizationService OrgSvc
 @inject DataScopeService Scope
 @inject ICurrentUser CurrentUser
@@ -67,6 +68,17 @@ else
             }
         </ol>
 
+        @if (_step >= 1)
+        {
+            <div class="qp-summary-capsule" role="status" aria-label="已配置信息实时汇总">
+                <span><strong>@(SelectedBank?.BankName ?? "未选题库")</strong></span>
+                <span>@PlannedQuestionCount 题 · @PlannedTotalScore.ToString("0.##") 分</span>
+                <span>及格 @SuggestedPassScore.ToString("0.##") 分</span>
+                <span>@_durationMinutes 分钟</span>
+                <span>@FormatLocalText(_availableFromText) ~ @FormatLocalText(_availableToText)</span>
+            </div>
+        }
+
         @if (!string.IsNullOrWhiteSpace(_reuseNotice))
         {
             <Alert Kind="info" Message="@_reuseNotice" Dismissible="true" />
@@ -111,6 +123,28 @@ else
                         </select>
                     </div>
 
+                    <p class="qp-template-row">
+                        <a class="btn btn-ghost btn-sm" href="/api/question-banks/template" target="_blank">下载 XLSX 模板</a>
+                        <span class="field-hint">支持题型：单选题 / 多选题 / 判断题</span>
+                    </p>
+
+                    @if (_banks.Count == 0 && _canCreateBank)
+                    {
+                        <details class="qp-inline-bank">
+                            <summary>快速新建题库</summary>
+                            <div class="qp-inline-bank-body">
+                                <div class="field">
+                                    <label for="qp-new-bank">题库名称</label>
+                                    <input id="qp-new-bank" class="input" maxlength="200" placeholder="例如：2026 年安全生产题库" @bind="_newBankName" />
+                                </div>
+                                <p class="field-hint">将创建在上方所选部门「@SelectedDepartmentName」下，创建后自动选用。</p>
+                                <button type="button" class="btn btn-primary btn-sm" disabled="@(_creatingBank || string.IsNullOrWhiteSpace(_newBankName))" @onclick="CreateBankInlineAsync">
+                                    @(_creatingBank ? "正在创建…" : "创建并选用")
+                                </button>
+                            </div>
+                        </details>
+                    }
+
                     @if (SelectedBank is { } sb)
                     {
                         <div class="qp-bank-stats">
@@ -120,23 +154,41 @@ else
                             @if (sb.DraftCount > 0)
                             {
                                 <span class="badge badge-warning">草稿题 @sb.DraftCount</span>
-                                <button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="PublishBankDraftsAsync">一键发布全部草稿题</button>
+                                @if (_canPublishQuestions)
+                                {
+                                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="PublishBankDraftsAsync">一键发布全部草稿题</button>
+                                }
                             }
                         </div>
 
-                        <div class="qp-upload-box">
-                            <div>
-                                <strong>快速补充题库（可选）</strong>
-                                <p class="field-hint">上传官方 <code>.xlsx</code> 题目模板，系统将自动校验、导入并发布题目到“@sb.BankName”。</p>
+                        @if (_canImport)
+                        {
+                            <div class="qp-upload-box">
+                                <div>
+                                    <strong>快速补充题库（可选）</strong>
+                                    <p class="field-hint">上传官方 <code>.xlsx</code> 题目模板，系统将自动校验、导入并发布题目到“@sb.BankName”。</p>
+                                </div>
+                                <div class="qp-upload-actions">
+                                    <a class="btn btn-ghost btn-sm" href="/api/question-banks/template" target="_blank">下载模板</a>
+                                    <label class="btn btn-secondary btn-sm qp-file-label">
+                                        <span>@(_uploading ? "正在导入…" : "上传 .xlsx 并自动发布")</span>
+                                        <InputFile OnChange="OnQuickUploadAsync" accept=".xlsx" disabled="@(_uploading || _busy)" />
+                                    </label>
+                                </div>
                             </div>
-                            <div class="qp-upload-actions">
-                                <a class="btn btn-ghost btn-sm" href="/api/question-imports/template" target="_blank">下载模板</a>
-                                <label class="btn btn-secondary btn-sm qp-file-label">
-                                    <span>@(_uploading ? "正在导入…" : "上传 .xlsx 并自动发布")</span>
-                                    <InputFile OnChange="OnQuickUploadAsync" accept=".xlsx" disabled="@(_uploading || _busy)" />
-                                </label>
+                        }
+                        else
+                        {
+                            <div class="qp-upload-box">
+                                <div>
+                                    <strong>当前账号无题库导入权限</strong>
+                                    <p class="field-hint">可下载官方模板后联系题库管理员导入；或直接选用已有题库发布考试。</p>
+                                </div>
+                                <div class="qp-upload-actions">
+                                    <a class="btn btn-ghost btn-sm" href="/api/question-banks/template" target="_blank">下载模板</a>
+                                </div>
                             </div>
-                        </div>
+                        }
                     }
                 </section>
             }
@@ -200,20 +252,20 @@ else
                     <p class="field-hint">支持一键快捷时间预设，或自定义精确开放窗口。</p>
 
                     <div class="qp-presets" role="group" aria-label="快捷时间预设">
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick='() => ApplyTimePreset("2h")'>立即开放 · 2 小时</button>
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick='() => ApplyTimePreset("today")'>今天全天</button>
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick='() => ApplyTimePreset("3d")'>未来 3 天</button>
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick='() => ApplyTimePreset("7d")'>本周 7 天</button>
+                        <button type="button" class="btn btn-secondary btn-sm" aria-pressed="@(_selectedPreset == "2h" ? "true" : "false")" @onclick='() => ApplyTimePreset("2h")'>立即开放 · 2 小时</button>
+                        <button type="button" class="btn btn-secondary btn-sm" aria-pressed="@(_selectedPreset == "today" ? "true" : "false")" @onclick='() => ApplyTimePreset("today")'>今天全天</button>
+                        <button type="button" class="btn btn-secondary btn-sm" aria-pressed="@(_selectedPreset == "3d" ? "true" : "false")" @onclick='() => ApplyTimePreset("3d")'>未来 3 天</button>
+                        <button type="button" class="btn btn-secondary btn-sm" aria-pressed="@(_selectedPreset == "7d" ? "true" : "false")" @onclick='() => ApplyTimePreset("7d")'>本周 7 天</button>
                     </div>
 
                     <div class="form-grid">
                         <div class="field">
                             <label for="qp-from">开放时间</label>
-                            <input id="qp-from" class="input" type="datetime-local" value="@_availableFromText" @onchange="e => _availableFromText = e.Value?.ToString() ?? string.Empty" />
+                            <input id="qp-from" class="input" type="datetime-local" value="@_availableFromText" @onchange='e => OnTimeTextChanged("from", e.Value?.ToString() ?? string.Empty)' />
                         </div>
                         <div class="field">
                             <label for="qp-to">结束时间</label>
-                            <input id="qp-to" class="input" type="datetime-local" value="@_availableToText" @onchange="e => _availableToText = e.Value?.ToString() ?? string.Empty" />
+                            <input id="qp-to" class="input" type="datetime-local" value="@_availableToText" @onchange='e => OnTimeTextChanged("to", e.Value?.ToString() ?? string.Empty)' />
                         </div>
                         <div class="field">
                             <label for="qp-dur">考试时长（分钟）</label>
@@ -267,7 +319,7 @@ else
                         <div><dt>题目来源</dt><dd>@(SelectedBank?.BankName ?? "—")（@(_selectionMode == "RandomByType" ? "按题型随机抽题" : "固定题出卷")）</dd></div>
                         <div><dt>题型与分值</dt><dd>@BuildBreakdownText()</dd></div>
                         <div><dt>总题量 / 总分</dt><dd><strong>@PlannedQuestionCount 题 · @PlannedTotalScore.ToString("0.##") 分</strong>（及格分：@(_passScore.HasValue ? _passScore.Value.ToString("0.##") : "不限")）</dd></div>
-                        <div><dt>开放时间窗</dt><dd>@_availableFromText.Replace("T", " ") 至 @_availableToText.Replace("T", " ")</dd></div>
+                        <div><dt>开放时间窗</dt><dd>@FormatLocalText(_availableFromText) 至 @FormatLocalText(_availableToText)</dd></div>
                         <div><dt>时长与次数</dt><dd>@_durationMinutes 分钟 · 允许 @_attemptLimit 次</dd></div>
                         <div><dt>成绩公布 / 下发</dt><dd>@ExamLabels.ResultPolicy(_resultReleasePolicy) · @(_assignWholeDepartment ? (_includeDescendants ? "立即下发部门及子部门" : "立即下发本部门") : "暂不自动下发")</dd></div>
                     </dl>
@@ -310,6 +362,11 @@ else
     private bool _busy;
     private bool _uploading;
     private bool _shareOpen;
+    private bool _canImport;
+    private bool _canCreateBank;
+    private bool _canPublishQuestions;
+    private bool _creatingBank;
+    private string _newBankName = "";
     private string? _error;
     private string? _reuseNotice;
     private QuickPublishResult? _published;
@@ -332,6 +389,7 @@ else
 
     private string _availableFromText = "";
     private string _availableToText = "";
+    private string? _selectedPreset;
     private int _durationMinutes = 30;
     private int _attemptLimit = 1;
     private decimal? _passScore;
@@ -364,6 +422,9 @@ else
         try
         {
             await CurrentUser.LoadAsync();
+            _canImport = CurrentUser.HasPermission(Permissions.QuestionImport);
+            _canCreateBank = CurrentUser.HasPermission(Permissions.QuestionCreate);
+            _canPublishQuestions = CurrentUser.HasPermission(Permissions.QuestionPublish);
             var allDepts = await OrgSvc.GetDepartmentsAsync();
             var allowed = new List<DepartmentRow>();
             foreach (var d in allDepts.Where(x => x.IsActive))
@@ -484,6 +545,7 @@ else
 
     private void ApplyTimePreset(string key)
     {
+        _selectedPreset = key;
         var now = TimeFormat.ToLocal(Clock.UtcNow);
         var (from, to) = key switch
         {
@@ -494,6 +556,12 @@ else
         };
         _availableFromText = from.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
         _availableToText = to.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+    }
+
+    private void OnTimeTextChanged(string which, string value)
+    {
+        if (which == "from") _availableFromText = value; else _availableToText = value;
+        _selectedPreset = null;
     }
 
     private void JumpToStep(int target)
@@ -599,6 +667,35 @@ else
         return string.Join(" / ", parts);
     }
 
+    private async Task CreateBankInlineAsync()
+    {
+        if (_creatingBank || string.IsNullOrWhiteSpace(_newBankName) || _departmentId <= 0) return;
+        _creatingBank = true;
+        _error = null;
+        try
+        {
+            var result = await QuestionSvc.CreateBankAsync(_newBankName, _departmentId, false);
+            if (!result.IsSuccess) { _error = result.Error ?? "创建题库失败，请重试。"; return; }
+            _banks = await QuickPublishSvc.GetAvailableBanksAsync();
+            _newBankName = "";
+            if (_banks.Any(x => x.BankId == result.Value))
+            {
+                _bankId = result.Value;
+                SyncBankDefaults();
+            }
+            await Toasts.SuccessAsync("题库已创建", "新题库已创建并选用，可继续发布考试。");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "快速新建题库失败");
+            _error = "快速新建题库失败，请重试。";
+        }
+        finally { _creatingBank = false; }
+    }
+
     private static bool TryParseLocal(string value, out DateTime dt)
         => DateTime.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out dt);
+
+    private static string FormatLocalText(string text)
+        => TryParseLocal(text, out var dt) ? dt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : text;
 }

@@ -137,7 +137,9 @@
   cursor: pointer;
 }
 ::deep .u046-op[aria-selected="true"] { color: var(--ux-ink); }
-::deep .u046-op mark { background: none; color: var(--ux-accent); font-weight: 800; }
+::deep .u046-op mark { background: none; color: var(--color-signal-ink); font-weight: 800; }
+/* 暗色下荧光橙偏暗，命中高亮改用饱和黄保证对比度；作用域锚在 .u046-wrap 上，避免 html 无隔离属性导致规则失效 */
+html[data-theme="dark"] .u046-wrap ::deep .u046-op mark { color: var(--color-primary); }
 ::deep .u046-ic {
   width: 28px;
   height: 28px;

@@ -1,1 +1,4 @@
-.auth-layout { display: grid; min-height: 100dvh; place-items: center; padding: var(--space-6); background: var(--color-bg); }
+.auth-layout { display: grid; min-height: 100dvh; place-items: center; background: var(--color-bg); }
+/* 取消容器级居中 padding 约束：Login 掌控全屏不对称双栏；其余页面（Error/Forbidden 的 simple-state）在此处补回留白 */
+.auth-layout ::deep * { min-width: 0; max-width: 100%; }
+.auth-layout ::deep .simple-state { margin: var(--space-12) var(--space-4); }

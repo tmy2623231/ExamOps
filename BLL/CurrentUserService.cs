@@ -5,6 +5,15 @@ using ExamOps.Model.Dtos;
 
 namespace ExamOps.BLL;
 
+public sealed record AuditRequestInfo(string? TraceId, string? IpAddress, string? UserAgent);
+
+public interface IUserPrincipalAccessor
+{
+    ClaimsPrincipal? CurrentPrincipal { get; }
+    Task<ClaimsPrincipal?> ResolvePrincipalAsync();
+    AuditRequestInfo GetRequestInfo();
+}
+
 public interface ICurrentUser
 {
     long? Id { get; }
@@ -24,25 +33,24 @@ public interface ICurrentUser
 public sealed class CurrentUserService : ICurrentUser
 {
     private readonly Func<long, Task<CurrentUserData?>> _getData;
+    private readonly IUserPrincipalAccessor _principalAccessor;
     private CurrentUserData? _data;
     private Task? _loadTask;
 
-    public CurrentUserService(AccessRepository repository, IHttpContextAccessor httpContextAccessor)
-        : this(userId => repository.GetAsync(userId), httpContextAccessor)
+    public CurrentUserService(AccessRepository repository, IUserPrincipalAccessor principalAccessor)
+        : this(userId => repository.GetAsync(userId), principalAccessor)
     {
     }
 
-    internal CurrentUserService(Func<long, Task<CurrentUserData?>> getData, IHttpContextAccessor httpContextAccessor)
+    internal CurrentUserService(Func<long, Task<CurrentUserData?>> getData, IUserPrincipalAccessor principalAccessor)
     {
         _getData = getData;
-        HttpContextAccessor = httpContextAccessor;
+        _principalAccessor = principalAccessor;
     }
 
-    private IHttpContextAccessor HttpContextAccessor { get; }
-
-    public long? Id => long.TryParse(HttpContextAccessor.HttpContext?.User.FindFirstValue("examops_user_id"), out var id) ? id : null;
-    public string? DisplayName => _data?.DisplayName ?? HttpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.Name);
-    public string? Username => _data?.Username ?? HttpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+    public long? Id => long.TryParse(_principalAccessor.CurrentPrincipal?.FindFirstValue("examops_user_id"), out var id) ? id : null;
+    public string? DisplayName => _data?.DisplayName ?? _principalAccessor.CurrentPrincipal?.FindFirstValue(ClaimTypes.Name);
+    public string? Username => _data?.Username ?? _principalAccessor.CurrentPrincipal?.FindFirstValue(ClaimTypes.NameIdentifier);
     public bool IsAuthenticated => Id.HasValue;
     public bool MustChangePassword => _data?.MustChangePassword ?? false;
     public IReadOnlyList<RoleAssignmentData> Roles => _data?.Roles ?? [];
@@ -70,7 +78,12 @@ public sealed class CurrentUserService : ICurrentUser
 
     private async Task LoadCoreAsync()
     {
-        if (Id is not { } userId) return;
+        var principal = await _principalAccessor.ResolvePrincipalAsync();
+        if (!long.TryParse(principal?.FindFirstValue("examops_user_id"), out var userId))
+        {
+            _data = null;
+            return;
+        }
         var data = await _getData(userId);
         _data = data?.Status == "Active"
             ? data
@@ -97,8 +110,8 @@ public sealed class CurrentUserService : ICurrentUser
 
     public AuditContext GetAuditContext()
     {
-        var context = HttpContextAccessor.HttpContext;
+        var info = _principalAccessor.GetRequestInfo();
         return new AuditContext(Id, string.Join(",", _data?.Roles.Select(x => x.Code) ?? []),
-            context?.TraceIdentifier, context?.Connection.RemoteIpAddress?.ToString(), context?.Request.Headers.UserAgent.ToString());
+            info.TraceId, info.IpAddress, info.UserAgent);
     }
 }

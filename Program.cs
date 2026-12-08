@@ -5,6 +5,7 @@ using ExamOps.Infra.Auth;
 using ExamOps.Infra.Import;
 using ExamOps.Infra.Storage;
 using ExamOps.Infra.Verification;
+using ExamOps.Model.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -13,6 +14,11 @@ using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+var extraConfig = Environment.GetEnvironmentVariable("EXAMOPS_CONFIG_FILE");
+if (!string.IsNullOrWhiteSpace(extraConfig))
+{
+    builder.Configuration.AddJsonFile(extraConfig, optional: true, reloadOnChange: false);
+}
 if (File.Exists(Path.Combine(AppContext.BaseDirectory, $"{builder.Environment.ApplicationName}.staticwebassets.runtime.json")))
 {
     builder.WebHost.UseStaticWebAssets();
@@ -31,6 +37,28 @@ builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = Tim
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    var trustAll = string.Equals(Environment.GetEnvironmentVariable("EXAMOPS_TRUST_ALL_PROXIES"), "true", StringComparison.OrdinalIgnoreCase);
+    var rawTrusted = Environment.GetEnvironmentVariable("EXAMOPS_TRUST_PROXY_NETWORKS");
+    if (string.IsNullOrWhiteSpace(rawTrusted))
+        rawTrusted = builder.Configuration["Network:KnownProxies"];
+
+    if (trustAll)
+    {
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        options.ForwardLimit = 2;
+    }
+    else if (!string.IsNullOrWhiteSpace(rawTrusted))
+    {
+        foreach (var entry in rawTrusted.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (System.Net.IPNetwork.TryParse(entry, out var network))
+                options.KnownIPNetworks.Add(network);
+            else if (System.Net.IPAddress.TryParse(entry, out var ip))
+                options.KnownProxies.Add(ip);
+        }
+        options.ForwardLimit = 2;
+    }
 });
 builder.Services.AddInfrastructure(builder);
 var app = builder.Build();
@@ -50,11 +78,12 @@ if (args.Contains("--self-check"))
 
 await app.Services.GetRequiredService<StartupValidator>().ValidateAsync();
 var roots = ServiceCollectionExtensions.ResolveDataRoots(builder);
-app.Logger.LogInformation("ExamOps schema 1.1.0 校验通过");
+app.Logger.LogInformation("ExamOps schema {SchemaVersion} 校验通过", SchemaVersion.Expected);
 app.Logger.LogInformation("日志根目录 {LogRoot}", roots.LogRoot);
 app.Logger.LogInformation("上传根目录 {UploadRoot}", roots.UploadRoot);
 app.Logger.LogInformation("导出根目录 {ExportRoot}", roots.ExportRoot);
 app.Logger.LogInformation("临时根目录 {TmpRoot}", roots.TmpRoot);
+app.Logger.LogInformation("密钥根目录 {KeyRoot}", roots.KeyRoot);
 
 if (args.Contains("--phase1-check"))
 {
@@ -97,6 +126,17 @@ if (args.Contains("--init-admin"))
     using var scope = app.Services.CreateScope();
     var result = await scope.ServiceProvider.GetRequiredService<AdminBootstrap>().InitializeAsync();
     Console.WriteLine(result.IsSuccess ? "管理员初始化完成。" : result.Error);
+    Environment.ExitCode = result.IsSuccess ? 0 : 1;
+    return;
+}
+
+if (args.Contains("--init-admin-if-empty"))
+{
+    using var scope = app.Services.CreateScope();
+    var result = await scope.ServiceProvider.GetRequiredService<AdminBootstrap>().InitializeIfEmptyAsync();
+    Console.WriteLine(result.IsSuccess
+        ? (result.Value ? "管理员初始化完成。" : "管理员密码已存在，已跳过自动初始化（保留原密码）。")
+        : result.Error);
     Environment.ExitCode = result.IsSuccess ? 0 : 1;
     return;
 }

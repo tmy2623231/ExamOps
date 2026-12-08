@@ -41,7 +41,7 @@
   left: 3px;
   width: calc((100% - 6px) / var(--cnt, 3));
   border-radius: 8px;
-  background: var(--ux-surface);
+  background: var(--color-primary);
   box-shadow: 0 1px 4px -1px var(--ux-shadow-strong);
   transform: translateX(calc(var(--k, 0) * 100%));
   transition: transform 0.45s var(--ux-spring);
@@ -58,7 +58,7 @@
   color: var(--ux-ink-3);
   transition: color 0.2s;
 }
-.u095-seg button[aria-pressed="true"] { color: var(--ux-ink); }
+.u095-seg button[aria-pressed="true"] { color: var(--color-on-primary); font-weight: 800; }
 .u095-seg button:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 1px; border-radius: 8px; }
 
 .u095-ch {
@@ -115,7 +115,7 @@
 .u095-bars ::deep .u095-b.off { --on: 0; padding: 0; opacity: 0; pointer-events: none; width: 0; overflow: hidden; }
 .u095-bars ::deep .u095-b i {
   display: block;
-  min-height: 4px;
+  min-height: 2px;
   height: calc(var(--h, 0) * (100% - 26px));
   margin-bottom: 26px;
   border-radius: 8px 8px 4px 4px;

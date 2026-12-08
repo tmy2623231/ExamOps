@@ -23,28 +23,24 @@ function toggleGlobalTheme() {
   return next;
 }
 
-export function init(root, dotNetRef) {
-  if (!root) return false;
+export function init(root) {
+  if (!root) return;
   dispose(root);
   const sw = root.querySelector(".u021-sw");
-  if (!sw) return false;
+  if (!sw) return;
 
-  const sync = (notifyDotNet) => {
+  const sync = () => {
     const isNight = getTheme() === "dark";
     root.classList.toggle("is-night", isNight);
     sw.setAttribute("aria-checked", String(isNight));
-    if (notifyDotNet && dotNetRef) {
-      dotNetRef.invokeMethodAsync("OnThemeChanged", isNight).catch(() => {});
-    }
-    return isNight;
   };
 
   const onClick = () => {
     toggleGlobalTheme();
-    sync(true);
+    sync();
   };
 
-  const onExternal = () => sync(true);
+  const onExternal = () => sync();
 
   sw.addEventListener("click", onClick);
   window.addEventListener("examops-theme-changed", onExternal);
@@ -54,7 +50,7 @@ export function init(root, dotNetRef) {
     window.removeEventListener("examops-theme-changed", onExternal);
   });
 
-  return sync(false);
+  sync();
 }
 
 export function toggleTheme() {
