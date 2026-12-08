@@ -1,0 +1,77 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-examops_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+      PGTZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - examops_pgdata:/var/lib/postgresql/data
+    # 如需本机使用 pgAdmin/psql 调试，可按需取消注释并仅绑定本机：
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-examops_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  db-init:
+    image: postgres:17-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-examops_db}
+      EXAMOPS_APP_DB_PASSWORD: ${EXAMOPS_APP_DB_PASSWORD:?请在 .env 中设置 EXAMOPS_APP_DB_PASSWORD}
+      EXAMOPS_FORCE_DB_SYNC: ${EXAMOPS_FORCE_DB_SYNC:-false}
+      EXAMOPS_SCHEMA_VERSION: "1.1.0"
+    volumes:
+      - ./sql:/sql:ro
+      - ./docker/init-db.sh:/scripts/init-db.sh:ro
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /scripts/init-db.sh | sh"]
+
+  examops:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: examops:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    ports:
+      # 默认绑定宿主机全网卡 0.0.0.0，确保局域网设备与手机扫码可访问
+      - "0.0.0.0:${EXAMOPS_PORT:-5080}:5080"
+    environment:
+      EXAMOPS_PORT: "5080"
+      EXAMOPS_DB_CONNECTION: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-examops_db};Username=examops_app;Password=${EXAMOPS_APP_DB_PASSWORD:?请在 .env 中设置 EXAMOPS_APP_DB_PASSWORD};SSL Mode=Disable"
+      EXAMOPS_ADMIN_PASSWORD: ${EXAMOPS_ADMIN_PASSWORD:-}
+      EXAMOPS_PUBLIC_URL: ${EXAMOPS_PUBLIC_URL:-}
+      EXAMOPS_TRUST_PROXY_NETWORKS: ${EXAMOPS_TRUST_PROXY_NETWORKS:-}
+      EXAMOPS_TRUST_ALL_PROXIES: ${EXAMOPS_TRUST_ALL_PROXIES:-false}
+      EXAMOPS_CONFIG_FILE: ${EXAMOPS_CONFIG_FILE:-}
+      TZ: ${TZ:-Asia/Shanghai}
+      Retention__LogDays: ${RETENTION_LOG_DAYS:-30}
+      Retention__ExportHours: ${RETENTION_EXPORT_HOURS:-24}
+      Retention__TmpHours: ${RETENTION_TMP_HOURS:-1}
+    volumes:
+      # 持久化上传题库附件、DataProtection 登录密钥、导出文件、日志与备份
+      - examops_data:/app/Data
+      # 可选：若需外挂自定义配置文件，取消注释并配置 EXAMOPS_CONFIG_FILE=/app/config/appsettings.Production.json
+      # - ./appsettings.Production.json:/app/config/appsettings.Production.json:ro
+
+volumes:
+  examops_pgdata:
+  examops_data:
