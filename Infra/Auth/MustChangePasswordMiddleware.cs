@@ -16,7 +16,7 @@ public static class MustChangePasswordMiddleware
                 await currentUser.LoadAsync();
                 if (currentUser.MustChangePassword)
                 {
-                    var isApiLike = path.StartsWithSegments("/api") || path.StartsWithSegments("/files");
+                    var isApiLike = IsApiLikePath(path);
                     if (isApiLike)
                     {
                         context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -29,6 +29,10 @@ public static class MustChangePasswordMiddleware
             }
             await next();
         });
+
+    internal static bool IsApiLikePath(PathString path)
+        => path.StartsWithSegments("/api")
+        || path.StartsWithSegments("/files");
 
     // 放行前缀必须覆盖 /Components 与 /_content：colocated .razor.js 静态模块否则会被 302，首次登录强制改密页白屏。
     internal static bool IsAllowedPath(PathString path)

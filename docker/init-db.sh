@@ -35,9 +35,27 @@ esac
 
 export PGPASSWORD="$POSTGRES_PASSWORD"
 
-echo "[db-init] 等待 PostgreSQL ($PGHOST:$PGPORT) 就绪..."
+DB_WAIT_SECONDS="${EXAMOPS_DB_WAIT_SECONDS:-60}"
+case "$DB_WAIT_SECONDS" in
+    ''|*[!0-9]*)
+        echo "[db-init] 错误：EXAMOPS_DB_WAIT_SECONDS 必须为正整数（当前值 '$DB_WAIT_SECONDS'）。" >&2
+        exit 1
+        ;;
+esac
+if [ "$DB_WAIT_SECONDS" -le 0 ]; then
+    echo "[db-init] 错误：EXAMOPS_DB_WAIT_SECONDS 必须为正整数（当前值 '$DB_WAIT_SECONDS'）。" >&2
+    exit 1
+fi
+
+echo "[db-init] 等待 PostgreSQL ($PGHOST:$PGPORT) 就绪，最长 $DB_WAIT_SECONDS 秒..."
+DB_WAITED=0
 until pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" >/dev/null 2>&1; do
+    if [ "$DB_WAITED" -ge "$DB_WAIT_SECONDS" ]; then
+        echo "[db-init] 错误：等待 PostgreSQL ($PGHOST:$PGPORT) 超过 $DB_WAIT_SECONDS 秒仍未就绪，已放弃初始化。" >&2
+        exit 1
+    fi
     sleep 1
+    DB_WAITED=$((DB_WAITED + 1))
 done
 
 echo "[db-init] 同步最小权限应用角色 examops_app..."

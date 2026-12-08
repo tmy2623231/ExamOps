@@ -35,6 +35,7 @@ services:
       EXAMOPS_APP_DB_PASSWORD: ${EXAMOPS_APP_DB_PASSWORD:?请在 .env 中设置 EXAMOPS_APP_DB_PASSWORD}
       EXAMOPS_FORCE_DB_SYNC: ${EXAMOPS_FORCE_DB_SYNC:-false}
       EXAMOPS_SCHEMA_VERSION: "1.1.0"
+      EXAMOPS_DB_WAIT_SECONDS: ${EXAMOPS_DB_WAIT_SECONDS:-60}
     volumes:
       - ./sql:/sql:ro
       - ./docker/init-db.sh:/scripts/init-db.sh:ro

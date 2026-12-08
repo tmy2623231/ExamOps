@@ -8,6 +8,7 @@ using ExamOps.Infra.Ui;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Enums;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -125,6 +126,27 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         var version = StaticAssets.Version;
         Check(!string.IsNullOrWhiteSpace(version) && version.All(c => c is >= '0' and <= '9' || c == '.'),
             "static assets version is digits and dots only");
+
+        // 固定 UTC 时间戳的临时探针文件，验证 ResolveVersion 三层回落；finally 删除不留残留。
+        var probe = Path.Combine(environment.ContentRootPath, "Data", "tmp", "static-version-self-check.txt");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(probe)!);
+            File.WriteAllText(probe, "probe");
+            File.SetLastWriteTimeUtc(probe, new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+            Check(StaticAssets.ResolveVersion(probe, null, new Version(9, 9)) == "20260102030405",
+                "static version prefers existing assembly location timestamp");
+            Check(StaticAssets.ResolveVersion(null, probe, new Version(9, 9)) == "20260102030405",
+                "static version falls back to process path timestamp when assembly location is empty");
+            Check(StaticAssets.ResolveVersion(null, null, new Version(1, 2, 3)) == "1.2.3",
+                "static version falls back to assembly version when both paths are empty");
+            Check(StaticAssets.ResolveVersion(null, null, null) == "0",
+                "static version falls back to 0 when everything is empty");
+        }
+        finally
+        {
+            File.Delete(probe);
+        }
     }
 
     private void CheckSchemaVersion()
@@ -153,6 +175,15 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
             "must-change-password intercepts exam pages");
         Check(!MustChangePasswordMiddleware.IsAllowedPath("/api/question-banks/template"),
             "must-change-password intercepts api endpoints");
+        Check(MustChangePasswordMiddleware.IsAllowedPath("/_content/Radzen.Blazor/themes.css"),
+            "must-change-password allows _content static assets");
+        Check(!MustChangePasswordMiddleware.IsAllowedPath("/files/42"),
+            "must-change-password intercepts file download endpoints");
+        Check(MustChangePasswordMiddleware.IsApiLikePath("/api/question-banks/template")
+            && MustChangePasswordMiddleware.IsApiLikePath(new PathString("/files/42")),
+            "api and file endpoints are classified as api-like paths");
+        Check(!MustChangePasswordMiddleware.IsApiLikePath("/exams/quick-publish"),
+            "exam pages are not classified as api-like paths");
     }
 
     private static bool ThrowsInvalidOperation(Action action)

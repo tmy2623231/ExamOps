@@ -23,8 +23,6 @@ public sealed class DashboardService(
         var roles = await dashboard.GetRoleNamesAsync(uow.Db, userId);
 
         OrganizationSummary? orgSummary = null;
-        if (currentUser.HasAnyPermission(Permissions.DepartmentRead, Permissions.UserRead, Permissions.RoleAssign))
-            orgSummary = await organization.GetSummaryAsync();
 
         var isCandidate = currentUser.HasRole(RoleCodes.Candidate);
         var isCandidateOnly = currentUser.Roles.Count > 0 && currentUser.Roles.All(r => r.Code == RoleCodes.Candidate);
@@ -40,6 +38,11 @@ public sealed class DashboardService(
             examMetrics = examData.Metrics;
             recentTasks = examData.RecentTasks;
             submissionDates = await dashboard.GetRecentSubmissionDatesAsync(uow.Db, deptIds, assigned, clock.UtcNow.AddMonths(-11));
+        }
+        // 组织概览按权限条件化加载：含 org.* 的系统角色（考生等）无需此卡片，避免每次进首页都白跑 3 次冗余查询。
+        else if (currentUser.HasAnyPermission(Permissions.DepartmentRead, Permissions.UserRead, Permissions.RoleAssign))
+        {
+            orgSummary = await organization.GetSummaryAsync();
         }
 
         DashboardQuestionMetrics? questionMetrics = null;

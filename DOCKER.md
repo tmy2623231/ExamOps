@@ -41,6 +41,7 @@ docker compose up -d --build
 编排包含三个服务，按健康依赖顺序自动完成：
 1. `postgres`（`postgres:17-alpine`）：启动持久化 PostgreSQL 17 实例；
 2. `db-init`：等待数据库健康后，同步最小权限角色 `examops_app` 口令，按需幂等执行 `sql/schema.sql` → `sql/seed.sql` → `sql/security.sql`；
+   - 其中"等待数据库就绪"由 `EXAMOPS_DB_WAIT_SECONDS` 控制最长等待（默认 60 秒，必须为正整数，超时以退出码 1 放弃初始化）；
 3. `examops`（非 root 用户 `app`，UID `1654`）：仅当 `admin` 尚无密码哈希时执行 `--init-admin-if-empty`，然后启动 Web 服务。
 
 ### 3. 验证就绪与访问
