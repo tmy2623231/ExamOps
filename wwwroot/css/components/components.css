@@ -11,11 +11,11 @@
   font-size: var(--text-base);
   line-height: 1;
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out),
-              border-color var(--dur-fast) var(--ease-out),
-              color var(--dur-fast) var(--ease-out),
-              box-shadow var(--dur-fast) var(--ease-out),
-              transform var(--dur-fast) var(--ease-spring);
+  transition: background var(--duration-fast) var(--ease-default),
+              border-color var(--duration-fast) var(--ease-default),
+              color var(--duration-fast) var(--ease-default),
+              box-shadow var(--duration-fast) var(--ease-default),
+              transform var(--duration-fast) var(--ease-spring);
 }
 .btn:hover:not(:disabled) { transform: translateY(-1px); }
 .btn:active:not(:disabled) { transform: translateY(0) scale(0.985); }
@@ -23,7 +23,7 @@
 .btn-primary {
   color: var(--color-on-primary);
   background: var(--color-primary);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 14%, transparent);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--color-primary-hover);
@@ -54,9 +54,9 @@
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
-  transition: border-color var(--dur-base) var(--ease-out),
-              box-shadow var(--dur-base) var(--ease-out),
-              transform var(--dur-base) var(--ease-out);
+  transition: border-color var(--duration-normal) var(--ease-default),
+              box-shadow var(--duration-normal) var(--ease-default),
+              transform var(--duration-normal) var(--ease-default);
 }
 .card--interactive:hover {
   border-color: var(--color-border-strong);
@@ -95,10 +95,10 @@
   background: color-mix(in srgb, var(--color-surface-2) 52%, var(--color-surface));
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
-  transition: border-color var(--dur-fast) var(--ease-out),
-              box-shadow var(--dur-fast) var(--ease-out),
-              background var(--dur-fast) var(--ease-out);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--color-ink) 3%, transparent);
+  transition: border-color var(--duration-fast) var(--ease-default),
+              box-shadow var(--duration-fast) var(--ease-default),
+              background var(--duration-fast) var(--ease-default);
 }
 .input, .select {
   height: 42px;
@@ -186,7 +186,7 @@ select.select {
   white-space: nowrap;
 }
 .table td { padding: var(--space-4); border-bottom: 1px solid var(--color-border); vertical-align: middle; }
-.table tbody tr { transition: background var(--dur-fast) var(--ease-out); }
+.table tbody tr { transition: background var(--duration-fast) var(--ease-default); }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: var(--color-surface-2); }
 .table-actions { display: flex; justify-content: flex-end; gap: var(--space-1); white-space: nowrap; }
@@ -219,7 +219,7 @@ select.select {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font-size: var(--text-base);
-  animation: fadeSlideIn var(--dur-base) var(--ease-out) both;
+  animation: fadeSlideIn var(--duration-normal) var(--ease-default) both;
 }
 .alert-info { color: var(--color-info); background: var(--color-info-soft); border-color: color-mix(in srgb, var(--color-info) 38%, transparent); }
 .alert-success { color: var(--color-success-ink); background: var(--color-success-soft); border-color: color-mix(in srgb, var(--color-success) 38%, transparent); }
@@ -230,7 +230,7 @@ select.select {
 .empty-state h3 { margin: 0; color: var(--color-ink); font-size: var(--text-lg); }
 .empty-state p { max-width: 420px; margin: 0; }
 .loading-state { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 180px; color: var(--color-ink-2); }
-.spinner { width: 20px; height: 20px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-focus); border-radius: 50%; animation: spin .7s linear infinite; }
+.spinner { width: 20px; height: 20px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-focus); border-radius: 50%; animation: spin var(--duration-spin) linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .skeleton {
@@ -245,19 +245,19 @@ select.select {
   inset: 0;
   transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-surface) 60%, transparent), transparent);
-  animation: shimmer 1.4s ease-in-out infinite;
+  animation: shimmer var(--duration-shimmer) ease-in-out infinite;
 }
 @keyframes shimmer { 100% { transform: translateX(100%); } }
 @keyframes fadeSlideIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.stagger-in { animation: fadeSlideIn var(--dur-slow) var(--ease-out) both; }
-.stagger-in:nth-child(2) { animation-delay: 45ms; }
-.stagger-in:nth-child(3) { animation-delay: 90ms; }
-.stagger-in:nth-child(4) { animation-delay: 135ms; }
-.stagger-in:nth-child(5) { animation-delay: 180ms; }
-.stagger-in:nth-child(6) { animation-delay: 225ms; }
+.stagger-in { animation: fadeSlideIn var(--duration-slow) var(--ease-default) both; }
+.stagger-in:nth-child(2) { animation-delay: var(--delay-step); }
+.stagger-in:nth-child(3) { animation-delay: calc(var(--delay-step) * 2); }
+.stagger-in:nth-child(4) { animation-delay: calc(var(--delay-step) * 3); }
+.stagger-in:nth-child(5) { animation-delay: calc(var(--delay-step) * 4); }
+.stagger-in:nth-child(6) { animation-delay: calc(var(--delay-step) * 5); }
 
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--color-border); color: var(--color-ink-2); font-size: var(--text-sm); }
 .pagination-actions { display: flex; align-items: center; gap: var(--space-2); }
@@ -272,7 +272,7 @@ select.select {
   padding: var(--space-4);
   background: var(--color-backdrop);
   backdrop-filter: blur(4px);
-  animation: fadeIn var(--dur-fast) var(--ease-out) both;
+  animation: fadeIn var(--duration-fast) var(--ease-default) both;
 }
 .modal-panel {
   width: min(560px, 100%);
@@ -282,7 +282,7 @@ select.select {
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-lg);
-  animation: modalPop var(--dur-base) var(--ease-spring) both;
+  animation: modalPop var(--duration-normal) var(--ease-spring) both;
 }
 .modal-panel-wide { width: min(760px, 100%); }
 .modal-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--color-border); }

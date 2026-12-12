@@ -1,5 +1,4 @@
 @page "/exams/batches/{Id:long}"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Permissions.ExamAssignmentRead)]
 @inject AssignmentService Service
 @inject ICurrentUser CurrentUser

@@ -1,6 +1,5 @@
 @page "/exams/reviews/{AttemptId:long}"
 @attribute [Authorize(Policy = Permissions.ExamAttemptRead)]
-@rendermode InteractiveServer
 @using System.Text.Json
 @inject ExamReviewService Service
 @inject ICurrentUser CurrentUser

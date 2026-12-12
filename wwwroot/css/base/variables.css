@@ -1,56 +1,11 @@
 /* ExamOps Design Tokens (Carbon Ink · Saturated Yellow · Signal Orange, high contrast)
    + Lucian UX/UI Prompt --ux-* Mapping
-   Lucian UX/UI Prompt theme tokens · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/ */
+   Lucian UX/UI Prompt theme tokens · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+   语义色令牌（亮/暗两版）已拆分至 themes/neon-yellow.css（50-ui/05 §3，D3/D6）；本文件只保留
+   结构性令牌：字体/间距/圆角/动效/布局/层级、Lucian --ux-* 桥接与插图常量（天空开关、品牌pane）。 */
 :root {
-  /* Base stays "light dark" (never pin a scheme as root default); [data-theme] below pins the app theme. */
+  /* Base stays "light dark" (never pin a scheme as root default); themes/neon-yellow.css pins the app theme. */
   color-scheme: light dark;
-
-  /* Light · warm paper surfaces + carbon ink */
-  --color-bg: #F4F2EB;
-  --color-surface: #FFFFFF;
-  --color-surface-2: #ECE9DF;
-  --color-surface-3: #DEDACF;
-  --color-ink: #0D0E11;
-  --color-text: #0D0E11;
-  --color-ink-2: #32363F;
-  --color-ink-3: #5A606D;
-  --color-border: #D6D2C4;
-  --color-border-strong: #B6B09E;
-  --color-border-ink: #0D0E11;
-
-  /* 1st primary · saturated yellow — always paired with carbon ink, NEVER white */
-  --color-primary: #F5C400;
-  --color-primary-hover: #E5B400;
-  --color-primary-active: #D1A400;
-  --color-primary-soft: rgba(245, 196, 0, 0.22);
-  --color-on-primary: #0D0E11;
-
-  /* 3rd accent · fluorescent orange signal */
-  --color-signal: #FF5500;
-  --color-signal-ink: #C83E00;
-  --color-signal-soft: rgba(255, 85, 0, 0.14);
-  --color-on-signal: #0D0E11;
-  --color-secondary: #FF5500;
-  --color-accent: #FF5500;
-  --color-on-accent: #FFFFFF;
-  --color-accent-ink: #0D0E11;
-
-  --color-link: #0D0E11;
-  --color-link-hover: #C83E00;
-  --color-focus: #FF5500;
-  --color-success: #0F8A5F;
-  --color-success-ink: #0B6A49;
-  --color-success-soft: #DCFCE7;
-  --color-warning: #B45309;
-  --color-warning-ink: #854D0E;
-  --color-warning-soft: #FEF08A;
-  --color-danger: #D92D20;
-  --color-danger-ink: #991B1B;
-  --color-danger-soft: #FEE2E2;
-  --color-on-danger: #FFFFFF;
-  --color-info: #0D0E11;
-  --color-info-soft: rgba(245, 196, 0, 0.28);
-  --color-backdrop: rgba(13, 14, 17, 0.5);
 
   /* Sky switch illustration (theme-independent hues) */
   --color-sky-day-top: #5DB7FF;
@@ -68,17 +23,12 @@
   --color-moon-crater: #A3AABC;
   --color-cloud-back: #E3F1FF;
 
-  /* Side rail · light: warm paper + carbon ink (switches with theme) */
-  --sidebar-bg: #FFFFFF;
-  --sidebar-surface-2: #ECE9DF;
-  --sidebar-border: #D6D2C4;
-  --sidebar-control-border: #767C88;
-  --sidebar-ink: #0D0E11;
-  --sidebar-ink-2: #32363F;
-  --sidebar-ink-3: #5A606D;
-  --sidebar-active-bg: rgba(245, 196, 0, 0.24);
-  --sidebar-active-ink: #0D0E11;
-  --sidebar-active-bar: #0D0E11;
+  /* Sky switch illustration shadows/halo — theme-independent, tokenized so component CSS stays bare-color-free */
+  --sky-switch-inset-day: inset 0 2px 5px rgba(0, 30, 80, 0.24), inset 0 -1px 2px rgba(255, 255, 255, 0.4);
+  --sky-switch-inset-night: inset 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 -1px 2px rgba(255, 255, 255, 0.08);
+  --sky-halo: rgba(255, 255, 255, 0.14);
+  --sun-shadow: 0 2px 6px -1px rgba(140, 80, 0, 0.45), inset -2px -2px 4px rgba(200, 110, 0, 0.3);
+  --moon-crater-inset: inset 1px 1px 1px rgba(0, 0, 0, 0.18);
 
   /* Always-dark brand pane (theme-independent, used by Login) */
   --brand-ink: #F5F5F0;
@@ -124,25 +74,49 @@
   --radius-xl: 18px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 2px rgba(13, 14, 17, 0.05), 0 1px 1px rgba(13, 14, 17, 0.03);
-  --shadow-md: 0 10px 26px -12px rgba(13, 14, 17, 0.16), 0 2px 6px -2px rgba(13, 14, 17, 0.06);
-  --shadow-lg: 0 24px 60px -20px rgba(13, 14, 17, 0.28);
-
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Motion tokens (50-ui/01-tokens + 50-ui/06-motion; spring kept per D5, registered in report)
+     上限：悬停 100ms · 进入 300ms · 退出 200ms · 展开 300ms · 页面过渡 400ms · 弹簧 300ms */
+  --duration-fast: 100ms;
+  --duration-normal: 200ms;
+  --duration-slow: 400ms;
+  --duration-spring: 300ms;
+  /* prefers-reduced-motion 降级时长（reset.css 引用） */
+  --duration-none: 0.01ms;
+  --ease-default: ease-in-out;
+  --ease-enter: ease-out;
+  --ease-exit: ease-in;
   --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
-  --dur-fast: 140ms;
-  --dur-base: 220ms;
-  --dur-slow: 360ms;
+  /* 状态/循环指示动画时长（loading/skeleton/在线脉搏等，登记为已知例外，见 T2 报告） */
+  --duration-spin: 700ms;
+  --duration-shimmer: 1400ms;
+  --duration-pulse: 2000ms;
+  --duration-ping: 1800ms;
+  --duration-twinkle: 2400ms;
+  /* 交错延迟（≤100ms/项，单元素 ≤600ms；走变量不写死，50-ui/06 §2） */
+  --delay-none: 0ms;
+  --delay-micro: 28ms;
+  --delay-step: 45ms;
+  --delay-cascade: 90ms;
+  --delay-lead: 120ms;
+  --delay-twinkle: 600ms;
 
   --sidebar-w: 248px;
+  --sidebar-w-collapsed: 76px;
   --topbar-h: 64px;
   --content-pad: 28px;
+  --z-topbar: 50;
+  --z-tabbar: 80;
+  --z-scrim: 90;
+  --z-nav: 100;
   --z-modal: 1000;
   --z-toast: 1100;
-  --z-nav: 100;
+
+  /* 响应式断点规范集合（@media 不支持 var()，以注释登记，50-ui/01 §间距/断点口径）：
+     375（窄屏专项，与 T4 证据对齐）/ 480 / 640 / 960 / 1240。 */
 
   /* Lucian UX/UI --ux-* token bridge (light).
-     --ux-accent maps to the signal-ink pair so accents/focus stay ≥4.5:1 on paper surfaces. */
+     --ux-accent maps to the signal-ink pair so accents/focus stay ≥4.5:1 on paper surfaces.
+     暗色桥接整组覆盖见 themes/neon-yellow.css 的 [data-theme="neon-yellow-dark"] 块。 */
   --ux-page: var(--color-bg);
   --ux-surface: var(--color-surface);
   --ux-surface-2: var(--color-surface-2);
@@ -164,100 +138,7 @@
   --ux-shadow: rgba(13, 14, 17, 0.14);
   --ux-shadow-strong: rgba(13, 14, 17, 0.28);
   --ux-grad: linear-gradient(120deg, var(--brand-yellow) 0%, var(--brand-orange) 100%);
-  --ux-ease: var(--ease-out);
-  --ux-spring: var(--ease-spring);
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-
-  --color-bg: #0B0C0E;
-  --color-surface: #14161A;
-  --color-surface-2: #1D2026;
-  --color-surface-3: #282C35;
-  --color-ink: #F7F8FA;
-  --color-text: #F7F8FA;
-  --color-ink-2: #CFD5DE;
-  --color-ink-3: #9BA3B2;
-  --color-border: rgba(255, 255, 255, 0.12);
-  --color-border-strong: rgba(255, 255, 255, 0.26);
-  --color-border-ink: #FFD600;
-
-  --color-primary: #FFD600;
-  --color-primary-hover: #FFE138;
-  --color-primary-active: #E6BE00;
-  --color-primary-soft: rgba(255, 214, 0, 0.16);
-  --color-on-primary: #0D0E11;
-
-  --color-signal: #FF5500;
-  --color-signal-ink: #FF7833;
-  --color-signal-soft: rgba(255, 85, 0, 0.20);
-  --color-on-signal: #0D0E11;
-  --color-secondary: #FF6A1A;
-  --color-accent: #FFD600;
-  --color-on-accent: #0D0E11;
-  --color-accent-ink: #FFD600;
-
-  --color-link: #FFD600;
-  --color-link-hover: #FF7833;
-  --color-focus: #FFD600;
-  --color-success: #22C55E;
-  --color-success-ink: #4ADE80;
-  --color-success-soft: rgba(34, 197, 94, 0.16);
-  --color-warning: #FFD600;
-  --color-warning-ink: #FFE44D;
-  --color-warning-soft: rgba(255, 214, 0, 0.16);
-  --color-danger: #FF4D4F;
-  --color-danger-ink: #FCA5A5;
-  --color-danger-soft: rgba(255, 77, 79, 0.18);
-  --color-on-danger: #FFFFFF;
-  --color-info: #FF7833;
-  --color-info-soft: rgba(255, 85, 0, 0.18);
-  --color-backdrop: rgba(0, 0, 0, 0.72);
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 12px 28px -12px rgba(0, 0, 0, 0.55);
-  --shadow-lg: 0 24px 64px -20px rgba(0, 0, 0, 0.75);
-
-  /* Side rail · dark: carbon ink (switches with theme) */
-  --sidebar-bg: #111317;
-  --sidebar-surface-2: #1C1F26;
-  --sidebar-border: rgba(255, 255, 255, 0.10);
-  --sidebar-control-border: rgba(255, 255, 255, 0.38);
-  --sidebar-ink: #F5F5F0;
-  --sidebar-ink-2: #C2C6CE;
-  --sidebar-ink-3: #8E95A2;
-  --sidebar-active-bg: rgba(255, 214, 0, 0.16);
-  --sidebar-active-ink: #FFD600;
-  --sidebar-active-bar: var(--ux-grad);
-
-  /* Lucian UX/UI --ux-* token bridge — fully redeclared for the dark flagship state */
-  --ux-page: var(--color-bg);
-  --ux-surface: var(--color-surface);
-  --ux-surface-2: var(--color-surface-2);
-  --ux-surface-3: var(--color-surface-3);
-  --ux-ink: var(--color-ink);
-  --ux-ink-2: var(--color-ink-2);
-  --ux-ink-3: var(--color-ink-3);
-  --ux-line: rgba(255, 255, 255, 0.10);
-  --ux-line-2: rgba(255, 255, 255, 0.20);
-  --ux-accent: var(--color-signal-ink);
-  --ux-accent-2: var(--color-secondary);
-  --ux-accent-soft: var(--color-signal-soft);
-  --ux-accent-ink: var(--color-on-accent);
-  --ux-mint: var(--color-success);
-  --ux-warn: var(--color-warning);
-  --ux-danger: var(--color-danger);
-  --ux-glass: rgba(20, 22, 26, 0.72);
-  --ux-glass-line: rgba(255, 255, 255, 0.16);
-  --ux-shadow: rgba(0, 0, 0, 0.45);
-  --ux-shadow-strong: rgba(0, 0, 0, 0.72);
-  --ux-grad: linear-gradient(120deg, var(--brand-yellow) 0%, var(--brand-orange) 100%);
-  --ux-ease: var(--ease-out);
+  --ux-ease: var(--ease-default);
   --ux-spring: var(--ease-spring);
 }
 
@@ -281,14 +162,4 @@
   .btn:disabled { border-color: GrayText; }
   .card, .input, .select, .textarea, .modal-panel { border: 1px solid CanvasText; }
   :where(button, a, [role="switch"]):focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ux, .ux *, .ux *::before, .ux *::after,
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
 }

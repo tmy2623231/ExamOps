@@ -31,7 +31,7 @@
 }
 .role-assignment:last-child { padding-bottom: 0; border-bottom: 0; }
 .role-scope { width: min(240px, 45%); }
-@media (max-width: 1000px) { .filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { justify-content: flex-end; } .selection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 960px) { .filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { justify-content: flex-end; } .selection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .filter-bar { grid-template-columns: 1fr; } .filter-actions { justify-content: stretch; } .filter-actions .btn { flex: 1; } .selection-grid { grid-template-columns: 1fr; } .role-assignment { align-items: stretch; flex-direction: column; gap: var(--space-2); } .role-scope { width: 100%; } }
 
 .role-presets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }

@@ -8,5 +8,5 @@
 .bank-detail .card-header { align-items: flex-start; }
 .bank-detail .card-header .field-hint { margin: var(--space-1) 0 0; }
 .loading-state.compact { min-height: 96px; }
-@media (max-width: 1000px) { .bank-workspace { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 960px) { .bank-workspace { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .bank-detail .card-header { align-items: stretch; flex-direction: column; } }

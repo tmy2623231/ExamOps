@@ -27,7 +27,7 @@
   background: var(--ux-grad);
   transform-origin: 0 50%;
   transform: scaleX(var(--p, 0));
-  transition: transform .55s var(--ux-ease);
+  transition: transform var(--duration-slow) var(--ease-default);
 }
 .u042-st {
   position: relative;
@@ -51,11 +51,11 @@
   color: var(--ux-ink-3);
   display: grid;
   place-items: center;
-  transition: box-shadow .35s, background-color .35s, color .35s, transform .4s var(--ux-spring);
+  transition: box-shadow var(--duration-fast) var(--ease-default), background-color var(--duration-fast) var(--ease-default), color var(--duration-fast) var(--ease-default), transform var(--duration-spring) var(--ease-spring);
 }
 .u042-dot:disabled { cursor: default; }
 .u042-dot svg { position: absolute; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
-.u042-dot path { stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset .35s var(--ux-ease) .08s; }
+.u042-dot path { stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset var(--duration-normal) var(--ease-default) var(--delay-step); }
 .u042-st.cur .u042-dot {
   /* 当前步圆点：饱和黄底 + 碳黑字，明暗主题均 ≥4.5:1 */
   background: var(--color-primary);
@@ -123,7 +123,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
-  transition: border-color var(--dur-fast), background var(--dur-fast);
+  transition: border-color var(--duration-fast) var(--ease-default), background var(--duration-fast) var(--ease-default);
 }
 .qp-type-card.is-on { border-color: var(--color-primary); background: var(--color-surface); }
 .qp-type-inputs { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
@@ -193,7 +193,7 @@
 .qp-done .qp-summary-grid { width: 100%; text-align: left; }
 .qp-done__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .u042-shell { padding: var(--space-4); }
   .u042-steps { margin: 0 0 var(--space-5); }
   .qp-type-grid, .qp-summary-grid { grid-template-columns: 1fr; }

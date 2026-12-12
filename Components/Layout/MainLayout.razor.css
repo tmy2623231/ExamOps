@@ -9,14 +9,19 @@
   color: var(--sidebar-ink-2);
   background: var(--sidebar-bg);
   border-right: 1px solid var(--sidebar-border);
-  transition: width var(--dur-base) var(--ease-out);
+  /* D2 豁免：侧栏宽度过渡（width/margin-left）保留，已登记为已知例外；时长/缓动走令牌 */
+  transition: width var(--duration-slow) var(--ease-default);
 }
-.main-column { min-height: 100dvh; margin-left: var(--sidebar-w); transition: margin-left var(--dur-base) var(--ease-out); }
+/* C2：折叠轨宽度由 [data-rail="collapsed"] 驱动（T1 在 aside.sidebar 上输出 data-rail），
+   主体位移用 :has() 同步，宽度全部走 --sidebar-w / --sidebar-w-collapsed 令牌。 */
+.sidebar[data-rail="collapsed"] { width: var(--sidebar-w-collapsed); }
+.app-shell:has(> .sidebar[data-rail="collapsed"]) > .main-column { margin-left: var(--sidebar-w-collapsed); }
+.main-column { min-height: 100dvh; margin-left: var(--sidebar-w); /* D2 豁免：同上 */ transition: margin-left var(--duration-slow) var(--ease-default); }
 .context-dot { width: 7px; height: 7px; background: var(--color-success); border-radius: 50%; }
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 50;
+  z-index: var(--z-topbar);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -34,8 +39,8 @@
 .icon-button {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--space-10);
+  height: var(--space-10);
   padding: 0;
   color: var(--color-ink-2);
   background: transparent;
@@ -57,7 +62,7 @@
   .menu-button { display: inline-grid; width: 44px; height: 44px; }
   .topbar-context { margin-right: auto; min-width: 0; overflow: hidden; }
   .context-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nav-scrim.is-open { position: fixed; inset: 0; z-index: 90; display: block; padding: 0; background: var(--color-backdrop); border: 0; }
+  .nav-scrim.is-open { position: fixed; inset: 0; z-index: var(--z-scrim); display: block; padding: 0; background: var(--color-backdrop); border: 0; }
   /* 作答页隐藏底部 Tab 栏并收回补偿内边距，防止误触 */
   .app-shell--attempt .mobile-tab-bar { display: none; }
   .app-shell--attempt .main-column { padding-bottom: 0; }
@@ -70,7 +75,7 @@
     bottom: 0;
     left: 0;
     right: 0;
-    z-index: 80;
+    z-index: var(--z-tabbar);
     background: var(--color-surface);
     border-top: 1px solid var(--color-border);
     padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
@@ -83,14 +88,14 @@
     align-items: center;
     gap: 2px;
     padding: 6px 4px;
-    min-width: 48px;
-    min-height: 48px;
+    min-width: var(--space-12);
+    min-height: var(--space-12);
     color: var(--color-ink-3);
     font-size: 11px;
     font-weight: 600;
     text-decoration: none;
     border-radius: var(--radius-sm);
-    transition: color var(--dur-fast) var(--ease-out);
+    transition: color var(--duration-fast) var(--ease-default);
   }
   .mobile-tab ::deep .icon { width: 22px; height: 22px; }
   .mobile-tab.is-active {
@@ -100,11 +105,17 @@
   .main-column { padding-bottom: 68px; }
   .content { padding-bottom: var(--space-4); }
 }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .topbar { padding: 0 var(--space-3); gap: var(--space-2); }
   .content { padding: var(--space-4); }
   .topbar-context { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .user-name { display: none; }
   .logout-form ::deep .icon { display: none; }
   .logout-form .btn { white-space: nowrap; }
+}
+/* 375px 窄屏专项（50-ui/06 §6：零横向溢出；与 T4 的 375px 证据对齐） */
+@media (max-width: 375px) {
+  .content { padding: var(--space-3); }
+  .topbar { gap: var(--space-1); }
+  .mobile-tab { padding: 4px 2px; }
 }

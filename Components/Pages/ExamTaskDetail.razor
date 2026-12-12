@@ -1,6 +1,5 @@
 @page "/exams/tasks/new"
 @page "/exams/tasks/{Id:long}"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Permissions.ExamTaskRead)]
 @inject ExamTaskService Service
 @inject DataScopeService Scope

@@ -80,11 +80,11 @@
 .dash-task-cell small { color: var(--color-ink-3); font-size: var(--text-xs); }
 
 .dash-progress { display: grid; gap: 6px; min-width: 110px; font-size: var(--text-xs); color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
-.dash-progress--btn { width: 100%; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; cursor: pointer; transition: background var(--dur-fast); }
+.dash-progress--btn { width: 100%; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; cursor: pointer; transition: background var(--duration-fast) var(--ease-default); }
 .dash-progress--btn:hover { background: var(--color-primary-soft); }
 .dash-urge-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
 .dash-progress__track { height: 6px; border-radius: var(--radius-pill); background: var(--color-surface-3); overflow: hidden; }
-.dash-progress__track i { display: block; height: 100%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--color-primary), var(--color-secondary)); transition: width var(--dur-slow) var(--ease-out); }
+.dash-progress__track i { display: block; height: 100%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--color-primary), var(--color-secondary)); }
 
 .dash-side-head { margin-bottom: var(--space-3); }
 .dash-side-hint { margin: 4px 0 0; display: block; }
@@ -104,7 +104,7 @@
   color: inherit;
   text-decoration: none;
   min-width: 0;
-  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  transition: border-color var(--duration-fast) var(--ease-default), background var(--duration-fast) var(--ease-default), transform var(--duration-fast) var(--ease-default);
 }
 .dash-quick-item:hover {
   border-color: var(--color-primary);
@@ -146,7 +146,7 @@
   border: 1px solid var(--color-border);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  transition: border-color var(--duration-fast) var(--ease-default), background var(--duration-fast) var(--ease-default), transform var(--duration-fast) var(--ease-default);
 }
 .dash-pipeline__step:hover {
   border-color: var(--color-primary);
@@ -176,7 +176,7 @@
   border-radius: 50%;
   background: var(--color-success);
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 55%, transparent);
-  animation: dashPulse 2s ease-out infinite;
+  animation: dashPulse var(--duration-pulse) ease-out infinite;
 }
 @keyframes dashPulse {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 55%, transparent); }
@@ -220,7 +220,7 @@
   border: 1px solid var(--color-border);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--dur-fast), transform var(--dur-fast);
+  transition: border-color var(--duration-fast) var(--ease-default), transform var(--duration-fast) var(--ease-default);
 }
 .dash-radar__item:hover { border-color: var(--color-primary); transform: translateX(2px); }
 .dash-radar__item--warning {

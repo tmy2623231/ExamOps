@@ -22,16 +22,17 @@
   color: var(--ux-ink-2);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition: opacity 0.22s var(--ux-ease), transform 0.45s cubic-bezier(0.34, 1.5, 0.5, 1), filter 0.22s;
+  /* 只动 transform/opacity：filter 不再参与过渡（50-ui/06 §1） */
+  transition: opacity var(--duration-fast) var(--ease-default), transform var(--duration-spring) var(--ease-spring);
 }
 .u472-sw b { font-weight: 750; color: var(--ux-ink); }
 .u472-sw > .u472-us { display: block; }
-.u472-si { opacity: 0; transform: translateY(12px); filter: blur(2px); }
-.u472-si i { width: 8px; height: 8px; border-radius: 50%; transition: background-color 0.2s; }
+.u472-si { opacity: 0; transform: translateY(12px); }
+.u472-si i { width: 8px; height: 8px; border-radius: 50%; transition: background-color var(--duration-fast) var(--ease-default); }
 .u472-si em { font-style: normal; color: var(--ux-ink-3); }
-.u472.is-hl .u472-us { opacity: 0; transform: translateY(-12px); filter: blur(2px); }
-.u472.is-hl .u472-si { opacity: 1; transform: none; filter: none; }
-.u472-si.is-tick { animation: u472-tick 0.4s cubic-bezier(0.34, 1.6, 0.5, 1); }
+.u472.is-hl .u472-us { opacity: 0; transform: translateY(-12px); }
+.u472.is-hl .u472-si { opacity: 1; transform: none; }
+.u472-si.is-tick { animation: u472-tick var(--duration-spring) var(--ease-spring); }
 @keyframes u472-tick { from { transform: translateY(5px); } }
 
 .u472-bar { position: relative; display: flex; gap: 2px; height: 28px; margin: 12px 0 8px; }
@@ -41,8 +42,9 @@
   width: 0;
   height: 100%;
   min-width: 0;
-  transition: width 0.95s cubic-bezier(0.22, 0.9, 0.24, 1), opacity 0.3s var(--ux-ease);
-  transition-delay: calc(var(--u472-i) * 90ms + 120ms), 0s;
+  /* 只动 opacity：width 不再参与过渡（分段宽度瞬时，50-ui/06 §1；transform 化需改 DOM/JS，归 T1） */
+  transition: opacity var(--duration-normal) var(--ease-default);
+  transition-delay: calc(var(--u472-i) * var(--delay-cascade) + var(--delay-lead)), var(--delay-none);
 }
 .u472.is-in .u472-s { width: var(--u472-w, 0%); }
 .u472-s[data-k="f"] { flex: 1; width: auto; }
@@ -56,7 +58,8 @@
   margin-top: -6px;
   border-radius: 3px;
   background: var(--u472-c);
-  transition: height 0.5s cubic-bezier(0.34, 1.8, 0.5, 1), margin-top 0.5s cubic-bezier(0.34, 1.8, 0.5, 1), border-radius 0.3s, filter 0.3s;
+  /* 只动 border-radius：height/margin-top/filter 不再参与过渡（50-ui/06 §1） */
+  transition: border-radius var(--duration-fast) var(--ease-default);
 }
 .u472-s:first-child::before { border-radius: 6px 3px 3px 6px; }
 .u472-s[data-k="f"]::before { border-radius: 3px 6px 6px 3px; }
@@ -77,11 +80,11 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--ux-ink-2);
-  transition: background-color 0.2s, color 0.2s;
+  transition: background-color var(--duration-fast) var(--ease-default), color var(--duration-fast) var(--ease-default);
 }
 .u472-lg button:hover, .u472-lg button.is-on { background: var(--ux-surface-2); color: var(--ux-ink); }
 .u472-lg button:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 0; }
-.u472-lg i { width: 8px; height: 8px; border-radius: 50%; background: var(--u472-c); transition: transform 0.4s cubic-bezier(0.34, 1.8, 0.5, 1); }
+.u472-lg i { width: 8px; height: 8px; border-radius: 50%; background: var(--u472-c); transition: transform var(--duration-spring) var(--ease-spring); }
 .u472-lg button.is-on i { transform: scale(1.35); }
 .u472-lg .u472-free i { background: none; box-shadow: inset 0 0 0 1.5px var(--ux-ink-3); }
 .u472-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

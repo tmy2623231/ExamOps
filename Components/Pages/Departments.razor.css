@@ -13,6 +13,6 @@
 .tpl-node { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); }
 .tpl-node--child { font-weight: 500; color: var(--color-ink-2); }
 
-@media (max-width: 680px) {
+@media (max-width: 640px) {
   .tpl-grid { grid-template-columns: 1fr; }
 }

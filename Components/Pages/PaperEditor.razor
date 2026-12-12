@@ -1,6 +1,5 @@
 @page "/content/papers/new"
 @page "/content/papers/{Id:long}/edit"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Permissions.PaperRead)]
 @using System.Globalization
 @inject PaperService Service

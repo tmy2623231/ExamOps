@@ -67,7 +67,7 @@
 .exam-attempt-progress { grid-column: 1 / -1; display: grid; gap: 4px; }
 .exam-attempt-progress__meta { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-xs); font-weight: 700; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
 .exam-attempt-progress__track { height: 8px; border-radius: var(--radius-pill); background: var(--color-surface-3); overflow: hidden; }
-.exam-attempt-progress__track i { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); transition: width var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out); }
+.exam-attempt-progress__track i { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); transition: background-color var(--duration-normal) var(--ease-default); }
 .exam-attempt-progress__track--urgent i { background: var(--color-signal); }
 .exam-mobile-nav-toggle { display: none; }
 .exam-attempt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 240px; align-items: start; gap: var(--space-5); }
@@ -114,7 +114,7 @@
 .exam-page .table-wrap:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .exam-page .table td { overflow-wrap: anywhere; }
 .exam-page .table code { white-space: normal; }
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
   .exam-list { grid-template-columns: minmax(0, 1fr); }
   .exam-detail-grid, .exam-attempt-layout { grid-template-columns: minmax(0, 1fr); }
   .exam-question-nav { position: static; }
@@ -170,4 +170,9 @@
   .exam-export-result { align-items: stretch; flex-direction: column; }
   .exam-export-result .btn { width: 100%; }
   .exam-hash { max-width: 100%; }
+}
+/* 375px 窄屏专项（50-ui/06 §6 零横向溢出；与 T4 的 375px 证据对齐） */
+@media (max-width: 375px) {
+  .exam-toolbar, .exam-attempt-header, .exam-question-card { padding: var(--space-3); }
+  .exam-facts, .exam-section-head, .exam-form__footer { padding: var(--space-3) var(--space-4); }
 }

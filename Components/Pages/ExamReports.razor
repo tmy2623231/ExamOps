@@ -1,6 +1,5 @@
 @page "/exams/reports"
 @attribute [Authorize(Policy = Permissions.ReportRead)]
-@rendermode InteractiveServer
 @using System.Globalization
 @inject ReportService Service
 @inject ICurrentUser CurrentUser

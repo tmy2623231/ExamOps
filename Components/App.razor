@@ -4,103 +4,58 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#0D0E11" />
+    <meta name="theme-color" content="#F4F2EB" />
     <base href="/" />
     <title>ExamOps · 考试运营平台</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=@ExamOps.Infra.StaticAssets.Version" />
+    @* 首帧防闪烁最小内联脚本：迁移旧主题键（light/dark → neon-yellow/-dark）并把 data-theme / color-scheme / theme-color
+       落到文档根上。运行时 apply/persist/notify 全部由 /js/theme.js 提供，本脚本不再暴露任何 window 全局，
+       也不直接操作组件 DOM（ThemeSkySwitch 状态由组件自持，见 C1/D3/D1）。
+       已知例外：#F4F2EB / #0B0C0E 与 themes/neon-yellow.css 的 --color-bg 硬镜像——首帧时主题样式表尚未加载，
+       无法读 CSS 令牌，且 theme-color 是给浏览器 chrome 用的呈现提示。 *@
     <script>
         (function () {
             var KEY = 'examops-theme';
-            function resolveTheme() {
-                try {
-                    var saved = localStorage.getItem(KEY);
-                    if (saved === 'dark' || saved === 'light') return saved;
-                } catch (e) { }
-                return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+            var LIGHT = 'neon-yellow';
+            var DARK = 'neon-yellow-dark';
+            function migrate(saved) {
+                if (saved === DARK || saved === LIGHT) return saved;
+                var migrated = saved === 'dark' ? DARK : saved === 'light' ? LIGHT : null;
+                if (migrated) { try { localStorage.setItem(KEY, migrated); } catch (e) { } }
+                return migrated;
             }
-            var current = resolveTheme();
-            var syncing = false;
-            function syncSwitches(theme) {
-                var dark = theme === 'dark';
-                var roots = document.querySelectorAll('.u021-compact');
-                for (var i = 0; i < roots.length; i++) {
-                    roots[i].classList.toggle('is-night', dark);
-                    var btn = roots[i].querySelector('.u021-sw');
-                    if (btn) btn.setAttribute('aria-checked', String(dark));
-                }
+            var theme = null;
+            try { theme = migrate(localStorage.getItem(KEY)); } catch (e) { }
+            if (!theme) {
+                theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? DARK : LIGHT;
             }
-            function apply(theme, persist, notify) {
-                current = theme === 'dark' ? 'dark' : 'light';
-                if (persist) {
-                    try { localStorage.setItem(KEY, current); } catch (e) { }
-                }
-                syncing = true;
-                try {
-                    if (document.documentElement.getAttribute('data-theme') !== current) {
-                        document.documentElement.setAttribute('data-theme', current);
-                    }
-                    var schemeMeta = document.querySelector('meta[name="color-scheme"]');
-                    if (schemeMeta) schemeMeta.setAttribute('content', current);
-                    var themeMeta = document.querySelector('meta[name="theme-color"]');
-                    if (themeMeta) themeMeta.setAttribute('content', current === 'dark' ? '#0B0C0E' : '#0D0E11');
-                    syncSwitches(current);
-                } finally {
-                    syncing = false;
-                }
-                if (notify) {
-                    window.dispatchEvent(new CustomEvent('examops-theme-changed', { detail: { theme: current, dark: current === 'dark' } }));
-                }
-                return current;
-            }
-            window.examopsTheme = {
-                get: function () { return current; },
-                set: function (theme) { return apply(theme, true, true); },
-                toggle: function () { return apply(current === 'dark' ? 'light' : 'dark', true, true); },
-                sync: function () { return apply(resolveTheme(), false, false); }
-            };
-            apply(current, false, false);
-            try {
-                new MutationObserver(function () {
-                    if (syncing) return;
-                    if (document.documentElement.getAttribute('data-theme') !== current) {
-                        apply(current, false, false);
-                    }
-                }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-            } catch (e) { }
-            window.addEventListener('DOMContentLoaded', function () {
-                apply(resolveTheme(), false, false);
-                if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
-                    window.Blazor.addEventListener('enhancedload', function () {
-                        apply(resolveTheme(), false, true);
-                    });
-                }
-            });
-            window.addEventListener('storage', function (e) {
-                if (e.key === KEY) apply(resolveTheme(), false, true);
-            });
-            // Follow live system preference changes only while the user has made no explicit choice.
-            if (window.matchMedia) {
-                var media = window.matchMedia('(prefers-color-scheme: dark)');
-                var onSystemChange = function () {
-                    var saved = null;
-                    try { saved = localStorage.getItem(KEY); } catch (e) { }
-                    if (saved !== 'dark' && saved !== 'light') apply(media.matches ? 'dark' : 'light', false, true);
-                };
-                if (typeof media.addEventListener === 'function') media.addEventListener('change', onSystemChange);
-                else if (typeof media.addListener === 'function') media.addListener(onSystemChange);
-            }
+            document.documentElement.setAttribute('data-theme', theme);
+            var schemeMeta = document.querySelector('meta[name="color-scheme"]');
+            if (schemeMeta) schemeMeta.setAttribute('content', theme === DARK ? 'dark' : 'light');
+            var colorMeta = document.querySelector('meta[name="theme-color"]');
+            if (colorMeta) colorMeta.setAttribute('content', theme === DARK ? '#0B0C0E' : '#F4F2EB');
         })();
     </script>
     <link rel="stylesheet" href="css/base/variables.css?v=@ExamOps.Infra.StaticAssets.Version" />
+    <link rel="stylesheet" href="css/themes/neon-yellow.css?v=@ExamOps.Infra.StaticAssets.Version" />
     <link rel="stylesheet" href="css/base/reset.css?v=@ExamOps.Infra.StaticAssets.Version" />
     <link rel="stylesheet" href="css/components/components.css?v=@ExamOps.Infra.StaticAssets.Version" />
     <link rel="stylesheet" href="app.css?v=@ExamOps.Infra.StaticAssets.Version" />
     <link rel="stylesheet" href="css/pages/exam.css?v=@ExamOps.Infra.StaticAssets.Version" />
     <link rel="stylesheet" href="examops.styles.css?v=@ExamOps.Infra.StaticAssets.Version" />
-    <HeadOutlet />
+    <HeadOutlet @rendermode="@PageRenderMode" />
 </head>
 <body>
-    <Routes />
+    <Routes @rendermode="@PageRenderMode" />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 </html>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    // 官方 .NET 10 模式：接受交互式路由的路径走一条持久 InteractiveServer 电路（MainLayout+FluidSidebar+页面），
+    // /login、/forbidden、/Error（已标 ExcludeFromInteractiveRouting）保持静态 SSR。
+    private IComponentRenderMode? PageRenderMode =>
+        HttpContext is not null && HttpContext.AcceptsInteractiveRouting() ? InteractiveServer : null;
+}

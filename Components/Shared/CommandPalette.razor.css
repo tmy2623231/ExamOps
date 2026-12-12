@@ -3,7 +3,7 @@
   position: relative;
   width: 240px;
   height: 38px;
-  z-index: 60;
+  z-index: var(--z-topbar);
 }
 .u046-scrim {
   position: fixed;
@@ -12,8 +12,9 @@
   backdrop-filter: blur(3px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity .25s var(--ux-ease);
-  z-index: 950;
+  transition: opacity var(--duration-normal) var(--ease-default);
+  /* 重排：面板取 --z-modal，scrim 压在面板之下、其余层级之上（原 950/960 与 --z-modal 冲突） */
+  z-index: calc(var(--z-modal) - 10);
 }
 .u046-wrap:not(.is-closed) .u046-scrim {
   opacity: 1;
@@ -31,7 +32,7 @@
   background: var(--ux-surface-2);
   box-shadow: 0 0 0 1px var(--ux-line);
   overflow: hidden;
-  transition: box-shadow .3s var(--ux-ease), background .25s var(--ux-ease);
+  transition: box-shadow var(--duration-normal) var(--ease-default), background var(--duration-normal) var(--ease-default);
 }
 .u046-wrap:not(.is-closed) .u046-pal {
   position: fixed;
@@ -44,8 +45,8 @@
   border-radius: 20px;
   background: var(--ux-surface);
   box-shadow: 0 0 0 1px var(--ux-line-2), 0 34px 64px -26px var(--ux-shadow-strong);
-  z-index: 960;
-  animation: u046-open .28s var(--ux-spring) both;
+  z-index: var(--z-modal);
+  animation: u046-open var(--duration-spring) var(--ease-spring) both;
 }
 @keyframes u046-open {
   from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(.97); }
@@ -119,7 +120,7 @@
   background: var(--ux-accent-soft);
   box-shadow: inset 3px 0 0 var(--ux-accent);
   transform: translateY(var(--y, 0));
-  transition: transform .35s var(--ux-spring), opacity .2s;
+  transition: transform var(--duration-spring) var(--ease-spring), opacity var(--duration-fast) var(--ease-default);
   pointer-events: none;
 }
 .u046-list { position: relative; margin: 0; padding: 0; list-style: none; }
@@ -139,7 +140,7 @@
 ::deep .u046-op[aria-selected="true"] { color: var(--ux-ink); }
 ::deep .u046-op mark { background: none; color: var(--color-signal-ink); font-weight: 800; }
 /* 暗色下荧光橙偏暗，命中高亮改用饱和黄保证对比度；作用域锚在 .u046-wrap 上，避免 html 无隔离属性导致规则失效 */
-html[data-theme="dark"] .u046-wrap ::deep .u046-op mark { color: var(--color-primary); }
+html[data-theme="neon-yellow-dark"] .u046-wrap ::deep .u046-op mark { color: var(--color-primary); }
 ::deep .u046-ic {
   width: 28px;
   height: 28px;
@@ -167,10 +168,10 @@ html[data-theme="dark"] .u046-wrap ::deep .u046-op mark { color: var(--color-pri
   color: var(--ux-ink-3);
 }
 .u046-foot .u046-kbd { height: 20px; padding: 0 5px; margin-right: 4px; font-size: 10.5px; }
-.u046-done { margin-left: auto; color: var(--ux-mint); font-weight: 700; opacity: 0; transition: opacity .25s; }
+.u046-done { margin-left: auto; color: var(--ux-mint); font-weight: 700; opacity: 0; transition: opacity var(--duration-normal) var(--ease-default); }
 .u046-done.show { opacity: 1; }
 
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .u046-wrap { width: 40px; }
   .u046-wrap.is-closed .u046-in,
   .u046-wrap.is-closed .u046-key { display: none; }

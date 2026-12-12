@@ -25,7 +25,7 @@
   min-height: 34px;
   font-size: 12px;
   font-weight: 700;
-  transition: background 0.2s, border-color 0.2s, transform 0.3s var(--ux-ease);
+  transition: background var(--duration-fast) var(--ease-default), border-color var(--duration-fast) var(--ease-default), transform var(--duration-normal) var(--ease-default);
 }
 .u175-norm:hover { background: var(--ux-surface-3); }
 .u175-norm[aria-pressed="true"] {
@@ -73,7 +73,7 @@
   border-radius: 50%;
   left: var(--pos, 0%);
   box-shadow: 0 0 0 3px var(--ux-surface);
-  transition: left 0.7s var(--ux-spring);
+  /* 只动 transform/opacity：left 由 --pos 百分比驱动，无法 CSS 内转 transform，过渡移除（登记为已知例外） */
   transform: translateX(-50%);
 }
 .u175-dot.a { background: var(--color-signal-ink); z-index: 2; }

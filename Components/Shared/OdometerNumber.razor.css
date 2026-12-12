@@ -18,8 +18,8 @@
   display: inline-flex;
   flex-direction: column;
   transform: translateY(calc(var(--d, 0) * -40px));
-  transition: transform .85s cubic-bezier(.3, 1.25, .5, 1);
-  transition-delay: calc(var(--i, 0) * 40ms);
+  transition: transform var(--duration-slow) var(--ease-enter);
+  transition-delay: calc(var(--i, 0) * var(--delay-step));
 }
 ::deep .u098-col span { height: 40px; }
 ::deep .u098-sym { display: inline-block; }

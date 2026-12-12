@@ -14,7 +14,7 @@
   font-size: var(--text-sm);
   font-weight: 650;
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-default), color var(--duration-fast) var(--ease-default), border-color var(--duration-fast) var(--ease-default);
 }
 .task-status-pill:hover {
   border-color: var(--color-primary);

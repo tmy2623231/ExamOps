@@ -1,11 +1,10 @@
-@rendermode InteractiveServer
 @using System.Security.Claims
-@using ExamOps.DAL.Repositories
 @using ExamOps.Infra.Auth
 @inject AuthenticationStateProvider AuthStateProvider
-@inject AccessRepository Access
+@inject SessionProbeService Probe
 @inject UserSessionRegistry SessionRegistry
 @inject NavigationManager Navigation
+@inject ILogger<SessionGuard> Logger
 @implements IAsyncDisposable
 
 @code {
@@ -40,7 +39,7 @@
             while (await timer.WaitForNextTickAsync(ct))
             {
                 if (_disposed || _revoked != 0) break;
-                var stamp = await Access.GetStampAsync(_userId);
+                var stamp = await Probe.GetStampAsync(_userId);
                 if (stamp is null || stamp.Status != "Active" || stamp.RowVersion.ToString() != _expectedVersion)
                 {
                     await TriggerSignOutAsync();
@@ -72,7 +71,12 @@
             await _pollCts.CancelAsync();
             if (_pollTask is not null)
             {
-                try { await _pollTask; } catch { }
+                try { await _pollTask; }
+                catch (Exception ex)
+                {
+                    // 轮询任务在 Dispose 竞态下可能以未预期方式终止；空 catch 会掩盖问题（P1-17），这里记录后继续清理。
+                    Logger.LogError(ex, "会话探针轮询任务异常终止");
+                }
             }
             _pollCts.Dispose();
         }

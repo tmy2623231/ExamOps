@@ -1,6 +1,5 @@
 @page "/exams/reviews"
 @attribute [Authorize(Policy = Permissions.ExamAttemptRead)]
-@rendermode InteractiveServer
 @inject ExamReviewService Service
 @inject ILogger<ExamReviews> Logger
 @implements IAsyncDisposable

@@ -6,11 +6,17 @@
 
 <a class="skip-link" href="#main-content">跳到主要内容</a>
 <div class="app-shell @(_isAttempt ? "app-shell--attempt" : null)">
-    <aside id="main-navigation" class="sidebar" aria-label="主导航" tabindex="-1"><FluidSidebar /></aside>
-    <button id="main-nav-scrim" type="button" class="nav-scrim" aria-label="关闭导航" hidden></button>
+    <aside id="main-navigation" class="sidebar @(_drawerOpen ? "is-open" : null)"
+           data-rail="@(_railCollapsed ? "collapsed" : "expanded")"
+           aria-label="主导航" tabindex="-1"
+           @ref="_navAside" @onkeydown="HandleNavKeyDownAsync"><FluidSidebar RailCollapsed="_railCollapsed" RailCollapsedChanged="SetRailCollapsed" /></aside>
+    <button id="main-nav-scrim" type="button" class="nav-scrim @(_drawerOpen ? "is-open" : null)"
+            aria-label="关闭导航" hidden="@(!_drawerOpen)" @onclick="CloseDrawerAsync"></button>
     <div class="main-column">
         <header class="topbar">
-            <button id="main-nav-toggle" type="button" class="icon-button menu-button" aria-label="打开导航" aria-controls="main-navigation" aria-expanded="false"><Icon Name="menu" /></button>
+            <button id="main-nav-toggle" type="button" class="icon-button menu-button"
+                    aria-label="@(_drawerOpen ? "关闭导航" : "打开导航")" aria-controls="main-navigation" aria-expanded="@_drawerOpen"
+                    @ref="_navToggle" @onclick="ToggleDrawerAsync"><Icon Name="menu" /></button>
             <div class="topbar-context"><span class="context-dot" aria-hidden="true"></span><span class="context-text">@_context</span></div>
             <div class="topbar-actions">
                 <CommandPalette />
@@ -46,6 +52,12 @@
     private string _context = "运营看板";
     private string _currentPath = "/";
     private bool _isAttempt;
+    private bool _drawerOpen;
+    private bool _railCollapsed;
+    private bool _focusNavAfterRender;
+    private bool _focusToggleAfterRender;
+    private ElementReference _navAside;
+    private ElementReference _navToggle;
     private List<MobileTab> _mobileTabs = [];
 
     protected override async Task OnInitializedAsync()
@@ -54,6 +66,21 @@
         await CurrentUser.LoadAsync();
         UpdateContext();
         BuildMobileTabs();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // 移动端抽屉打开时把焦点移入导航（Escape 的 @onkeydown 才能收到按键）；关闭时把焦点还给切换按钮。
+        if (_focusNavAfterRender)
+        {
+            _focusNavAfterRender = false;
+            await _navAside.FocusAsync();
+        }
+        else if (_focusToggleAfterRender)
+        {
+            _focusToggleAfterRender = false;
+            await _navToggle.FocusAsync();
+        }
     }
 
     private void BuildMobileTabs()
@@ -140,6 +167,42 @@
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         UpdateContext();
+        // 电路内导航（含移动端点击导航项）后收起抽屉；桌面端抽屉本就未打开，无副作用。
+        _drawerOpen = false;
+        StateHasChanged();
+    }
+
+    // —— 移动端抽屉（C3：is-open 由 Blazor 原生事件输出，不再有 JS document 级委托） ——
+
+    private async Task ToggleDrawerAsync()
+    {
+        if (_drawerOpen)
+        {
+            await CloseDrawerAsync();
+            return;
+        }
+        _drawerOpen = true;
+        _focusNavAfterRender = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CloseDrawerAsync()
+    {
+        if (!_drawerOpen) return;
+        _drawerOpen = false;
+        _focusToggleAfterRender = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleNavKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (_drawerOpen && string.Equals(e.Key, "Escape", StringComparison.Ordinal))
+            await CloseDrawerAsync();
+    }
+
+    private void SetRailCollapsed(bool collapsed)
+    {
+        _railCollapsed = collapsed;
         StateHasChanged();
     }
 

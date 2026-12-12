@@ -9,7 +9,8 @@
   color: var(--sidebar-ink-2);
   background: var(--sidebar-bg);
   overflow: hidden;
-  transition: width 0.55s var(--ux-spring);
+  /* D2 豁免：侧栏宽度过渡保留（宽度由 MainLayout 的 --sidebar-w/--sidebar-w-collapsed 驱动） */
+  transition: width var(--duration-slow) var(--ease-default);
 }
 
 .u040-top {
@@ -38,7 +39,7 @@
   line-height: 1.18;
   white-space: nowrap;
   overflow: hidden;
-  transition: opacity 0.25s var(--ux-ease), transform 0.4s var(--ux-spring);
+  transition: opacity var(--duration-normal) var(--ease-default), transform var(--duration-spring) var(--ease-spring);
 }
 .u040-name strong { color: var(--sidebar-ink); font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.025em; }
 .u040-name small { margin-top: 2px; color: var(--sidebar-ink-3); font-size: 11px; font-weight: 600; }
@@ -54,10 +55,10 @@
   color: var(--sidebar-ink-2);
   display: grid;
   place-items: center;
-  transition: background 0.2s var(--ux-ease), color 0.2s var(--ux-ease), transform 0.45s var(--ux-spring);
+  transition: background var(--duration-fast) var(--ease-default), color var(--duration-fast) var(--ease-default), transform var(--duration-spring) var(--ease-spring);
 }
 .u040-tog:hover { color: var(--sidebar-ink); background: var(--sidebar-surface-2); }
-.u040-tog svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.5s var(--ux-spring); }
+.u040-tog svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--duration-spring) var(--ease-spring); }
 
 .u040-scroll {
   flex: 1;
@@ -85,7 +86,8 @@
   background: var(--sidebar-active-bg);
   transform: translateY(var(--y, 0px));
   opacity: var(--hl-op, 0);
-  transition: transform 0.48s var(--ux-spring), height 0.35s var(--ux-ease), opacity 0.22s var(--ux-ease);
+  /* 只动 transform/opacity：height 不再参与过渡（尺寸变化瞬时，50-ui/06 §1） */
+  transition: transform var(--duration-spring) var(--ease-spring), opacity var(--duration-fast) var(--ease-default);
   pointer-events: none;
   z-index: 0;
 }
@@ -131,7 +133,7 @@
   font-weight: 750;
   letter-spacing: 0.06em;
   text-align: left;
-  transition: color 0.2s var(--ux-ease), background 0.2s var(--ux-ease);
+  transition: color var(--duration-fast) var(--ease-default), background var(--duration-fast) var(--ease-default);
 }
 .u040-group-hd:hover { color: var(--sidebar-ink); background: var(--sidebar-surface-2); }
 .u040-chev {
@@ -144,7 +146,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   transform: rotate(-90deg);
-  transition: transform 0.36s var(--ux-spring);
+  transition: transform var(--duration-spring) var(--ease-spring);
 }
 .u040-group.is-open .u040-chev { transform: rotate(0deg); }
 
@@ -152,7 +154,8 @@
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 0.36s var(--ux-ease), opacity 0.24s var(--ux-ease);
+  /* 只动 opacity：grid-template-rows 不再参与过渡（展开/折叠尺寸瞬时，50-ui/06 §1） */
+  transition: opacity var(--duration-normal) var(--ease-default);
 }
 .u040-group.is-open .u040-group-body {
   grid-template-rows: 1fr;
@@ -175,15 +178,15 @@
   align-items: center;
   gap: 11px;
   width: 100%;
-  height: 40px;
-  padding: 0 12px;
+  height: var(--space-10);
+  padding: 0 var(--space-3);
   border-radius: 12px;
   color: var(--sidebar-ink-2);
   font-size: var(--text-base);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
-  transition: color 0.2s var(--ux-ease), background 0.2s var(--ux-ease), transform 0.22s var(--ux-spring);
+  transition: color var(--duration-fast) var(--ease-default), background var(--duration-fast) var(--ease-default), transform var(--duration-fast) var(--ease-default);
 }
 .u040-it:hover { color: var(--sidebar-ink); transform: translateX(2px); }
 .u040-it.is-active { color: var(--sidebar-active-ink); font-weight: 700; }
@@ -192,7 +195,7 @@
 .u040-lbl {
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: opacity 0.25s var(--ux-ease), transform 0.4s var(--ux-spring);
+  transition: opacity var(--duration-normal) var(--ease-default), transform var(--duration-spring) var(--ease-spring);
 }
 
 /* Featured 发考按钮：饱和黄底 + 碳素墨黑字，双主题下对比度都极高 */
@@ -222,8 +225,8 @@
   overflow: hidden;
 }
 .u040-avatar {
-  width: 32px;
-  height: 32px;
+  width: var(--space-8);
+  height: var(--space-8);
   flex: none;
   border-radius: 50%;
   display: grid;
@@ -234,7 +237,7 @@
   font-weight: 800;
 }
 .u040-me-copy { display: grid; min-width: 0; line-height: 1.25; }
-.u040-me-copy strong { color: var(--sidebar-ink); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u040-me-copy strong { color: var(--sidebar-ink); font-size: var(--text-sm); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .u040-me-copy small { color: var(--sidebar-ink-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 紧凑图标轨模式（#040 compact rail） */

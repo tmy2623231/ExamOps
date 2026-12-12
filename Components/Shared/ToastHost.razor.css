@@ -30,7 +30,7 @@
   transform-origin: 50% 100%;
   transform: translate(var(--dx, 0px), var(--y, 0px)) scale(var(--s, 1));
   opacity: var(--o, 1);
-  transition: transform .5s var(--ux-spring), opacity .35s;
+  transition: transform var(--duration-spring) var(--ease-spring), opacity var(--duration-normal) var(--ease-default);
   touch-action: pan-y;
   user-select: none;
   pointer-events: auto;
@@ -39,7 +39,7 @@
 ::deep .u070-t.enter { transform: translateY(72px) scale(.92); opacity: 0; }
 ::deep .u070-t.leave { transform: translate(var(--dx, 0px), var(--y, 0px)) scale(var(--s, 1)); opacity: 0; pointer-events: none; }
 ::deep .u070-t.leave.side { transform: translate(calc(var(--dir, 1) * 380px), var(--y, 0px)) rotate(calc(var(--dir, 1) * 8deg)); }
-::deep .u070-t > * { transition: opacity .25s; }
+::deep .u070-t > * { transition: opacity var(--duration-normal) var(--ease-default); }
 ::deep .u070-t.back > * { opacity: 0; }
 ::deep .u070-ic {
   width: 34px;
@@ -52,7 +52,7 @@
   color: var(--c);
 }
 ::deep .u070-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-::deep .u070-ic i { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: u070-spin .7s linear infinite; }
+::deep .u070-ic i { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: u070-spin var(--duration-spin) linear infinite; }
 @keyframes u070-spin { to { transform: rotate(360deg); } }
 ::deep .u070-tx { flex: 1; min-width: 0; }
 ::deep .u070-tx b { display: block; font-size: 13.5px; font-weight: 700; color: var(--ux-ink); }
@@ -86,7 +86,7 @@
 }
 .u070-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .u070-host { right: 12px; left: 12px; width: auto; }
 }
 /* 移动端抬高 Toast，避让底部 Tab 栏 */

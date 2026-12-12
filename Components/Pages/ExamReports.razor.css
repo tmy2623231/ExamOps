@@ -21,7 +21,7 @@
   white-space: nowrap;
   scroll-snap-align: start;
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-default), color var(--duration-fast) var(--ease-default), border-color var(--duration-fast) var(--ease-default);
 }
 .exam-report-tab:hover {
   border-color: var(--color-primary);

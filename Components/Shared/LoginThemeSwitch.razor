@@ -1,0 +1,5 @@
+@rendermode InteractiveServer
+
+@* D1：登录页为静态 SSR，主题开关需要独立的交互回路；用此包装给 ThemeSkySwitch 提供渲染模式，
+   ThemeSkySwitch 本身保持无渲染模式（可同时被静态 Login 与交互 MainLayout 使用）。 *@
+<ThemeSkySwitch />

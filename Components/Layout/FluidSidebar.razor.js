@@ -1,5 +1,9 @@
 /* Lucian UX/UI Prompt #040 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#040 */
+/* 监听面只收窄到组件根内的 host；侧栏宽度与移动端抽屉均由 Blazor/CSS 原生驱动（C2/C3），本模块不再触碰 document/window。 */
 const states = new WeakMap();
+
+// 分组展开/收起后等待布局结算的时长；与侧栏宽度过渡（--duration-slow:400ms + 缓动）对齐，取自动效令牌的 JS 常量镜像。
+const SETTLE_MS = 380;
 
 function isItemVisible(el) {
   if (!el || !el.isConnected) return false;
@@ -24,6 +28,7 @@ function placeHighlight(root, target, immediate) {
   const top = itemRect.top - hostRect.top;
 
   if (immediate) {
+    // 仅首次 init：transition:none 直接落位，避免高亮从 0px 飞入；随后立即恢复动画。
     hl.style.transition = "none";
     hl.style.setProperty("--y", `${top.toFixed(1)}px`);
     hl.style.setProperty("--h", `${itemRect.height.toFixed(1)}px`);
@@ -45,6 +50,7 @@ function getActiveItem(root) {
   return null;
 }
 
+// 导航/分组切换：带 transition 的滑动放置（immediate=false）。
 export function syncHighlight(root) {
   if (!root) return;
   const st = states.get(root);
@@ -53,26 +59,6 @@ export function syncHighlight(root) {
     if (!root.isConnected) return;
     placeHighlight(root, getActiveItem(root), false);
   });
-}
-
-let compactWanted = null;
-
-function applySidebarWidth() {
-  // ≤960px 走移动端抽屉：始终回到 248px，绝不让桌面折叠态干扰移动端布局。
-  if (window.innerWidth <= 960) {
-    document.documentElement.style.setProperty("--sidebar-w", "248px");
-    return;
-  }
-  if (compactWanted !== null) {
-    document.documentElement.style.setProperty("--sidebar-w", compactWanted ? "76px" : "248px");
-  }
-}
-
-const onViewportResize = () => applySidebarWidth();
-
-export function setCompactMode(compact) {
-  compactWanted = compact;
-  applySidebarWidth();
 }
 
 export function init(root) {
@@ -84,13 +70,15 @@ export function init(root) {
   const state = { hovered: null, settleTimer: 0 };
   states.set(root, state);
 
+  const settleTarget = () =>
+    state.hovered && isItemVisible(state.hovered) ? state.hovered : getActiveItem(root);
+
   const scheduleSettle = () => {
     clearTimeout(state.settleTimer);
     state.settleTimer = window.setTimeout(() => {
       if (!root.isConnected) return;
-      const target = state.hovered && isItemVisible(state.hovered) ? state.hovered : getActiveItem(root);
-      placeHighlight(root, target, false);
-    }, 380);
+      placeHighlight(root, settleTarget(), false);
+    }, SETTLE_MS);
   };
 
   const onEnter = (e) => {
@@ -120,9 +108,8 @@ export function init(root) {
   };
 
   const onTransitionEnd = (e) => {
-    if (e.propertyName === "grid-template-rows" || e.propertyName === "width") {
-      const target = state.hovered && isItemVisible(state.hovered) ? state.hovered : getActiveItem(root);
-      placeHighlight(root, target, false);
+    if (e.propertyName === "width") {
+      placeHighlight(root, settleTarget(), false);
     }
   };
 
@@ -145,72 +132,13 @@ export function init(root) {
   host.addEventListener("click", onClick);
   host.addEventListener("transitionend", onTransitionEnd);
   host.addEventListener("keydown", onKeyDown);
-  window.addEventListener("resize", onViewportResize);
-  applySidebarWidth();
 
   const ro = new ResizeObserver(() => {
-    const target = state.hovered && isItemVisible(state.hovered) ? state.hovered : getActiveItem(root);
-    placeHighlight(root, target, false);
+    placeHighlight(root, settleTarget(), false);
   });
   ro.observe(host);
 
   placeHighlight(root, getActiveItem(root), true);
-
-  // 移动端抽屉（MainLayout 静态渲染）：document 级事件委托，元素按 id 惰性重查，兼容 Blazor 增强导航的 DOM patch。
-  const drawerEls = () => ({
-    aside: document.getElementById("main-navigation"),
-    toggle: document.getElementById("main-nav-toggle"),
-    scrim: document.getElementById("main-nav-scrim")
-  });
-
-  const drawerIsOpen = () => document.getElementById("main-navigation")?.classList.contains("is-open") ?? false;
-
-  const syncDrawerState = (open) => {
-    const { aside, toggle, scrim } = drawerEls();
-    if (!aside || !toggle || !scrim) return;
-    aside.classList.toggle("is-open", open);
-    scrim.classList.toggle("is-open", open);
-    scrim.hidden = !open;
-    toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    toggle.setAttribute("aria-label", open ? "关闭导航" : "打开导航");
-  };
-
-  const openDrawer = () => {
-    if (drawerIsOpen()) return;
-    syncDrawerState(true);
-    drawerEls().aside?.focus({ preventScroll: true });
-    // immediate=true 直接落到激活项，避免高亮从 0px 飞入；isConnected 防断连后访问。
-    requestAnimationFrame(() => { if (root.isConnected) placeHighlight(root, getActiveItem(root), true); });
-  };
-
-  const closeDrawer = (refocus) => {
-    if (!drawerIsOpen()) return;
-    syncDrawerState(false);
-    if (refocus) drawerEls().toggle?.focus();
-  };
-
-  const onDocClick = (e) => {
-    if (window.innerWidth > 960) return;
-    if (!(e.target instanceof Element)) return;
-    if (e.target.closest("#main-nav-toggle")) {
-      if (drawerIsOpen()) closeDrawer(false); else openDrawer();
-      return;
-    }
-    if (e.target.closest("#main-nav-scrim")) { closeDrawer(true); return; }
-    if (drawerIsOpen() && e.target.closest("#main-navigation .u040-it")) closeDrawer(false);
-  };
-
-  const onDocKeyDown = (e) => {
-    if (e.key === "Escape" && drawerIsOpen()) closeDrawer(true);
-  };
-
-  const onDrawerResize = () => {
-    if (window.innerWidth > 960 && drawerIsOpen()) closeDrawer(false);
-  };
-
-  document.addEventListener("click", onDocClick);
-  document.addEventListener("keydown", onDocKeyDown);
-  window.addEventListener("resize", onDrawerResize);
 
   state.cleanup = () => {
     clearTimeout(state.settleTimer);
@@ -219,10 +147,6 @@ export function init(root) {
     host.removeEventListener("click", onClick);
     host.removeEventListener("transitionend", onTransitionEnd);
     host.removeEventListener("keydown", onKeyDown);
-    window.removeEventListener("resize", onViewportResize);
-    document.removeEventListener("click", onDocClick);
-    document.removeEventListener("keydown", onDocKeyDown);
-    window.removeEventListener("resize", onDrawerResize);
     ro.disconnect();
   };
 }

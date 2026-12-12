@@ -1,5 +1,6 @@
 /* Lucian UX/UI Prompt #046 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#046 */
-import { toggleTheme } from "./ThemeSkySwitch.razor.js";
+// 主题运行时统一走 /js/theme.js（toggleTheme 已自 ThemeSkySwitch.razor.js 迁出；?v= 手动版本，theme.js 变更时递增）。
+import { toggleTheme } from "/js/theme.js?v=1";
 
 const instances = new WeakMap();
 

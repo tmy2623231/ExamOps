@@ -1,5 +1,4 @@
 @page "/content/questions/import"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Permissions.QuestionImport)]
 @using Microsoft.AspNetCore.Components.Forms
 @inject QuestionService Service
@@ -27,7 +26,7 @@ else if (_banks.Count == 0)
     <section class="card card-body import-empty">
         <EmptyState Title="没有可导入的题库" Description="当前账号没有启用题库的导入权限，请联系管理员。" IconName="grid" />
         <div class="import-empty-actions">
-            <a class="btn btn-secondary" href="/api/question-banks/template" download="题目导入模板.xlsx">下载 XLSX 模板</a>
+            <a class="btn btn-secondary" href="/api/v1/question-banks/template" download="题目导入模板.xlsx">下载 XLSX 模板</a>
             <span class="field-hint">支持题型：单选题 / 多选题 / 判断题</span>
         </div>
     </section>
@@ -36,7 +35,7 @@ else
 {
     <div class="import-stack">
         <section class="card import-card" aria-labelledby="import-setup-title">
-            <header class="card-header"><div><h2 id="import-setup-title" class="card-title">1. 选择题库与文件</h2><p class="field-hint">仅支持 .xlsx，文件不能超过 10 MiB。支持题型：单选题 / 多选题 / 判断题。</p></div><a class="btn btn-secondary" href="/api/question-banks/template" download="题目导入模板.xlsx">下载 XLSX 模板</a></header>
+            <header class="card-header"><div><h2 id="import-setup-title" class="card-title">1. 选择题库与文件</h2><p class="field-hint">仅支持 .xlsx，文件不能超过 10 MiB。支持题型：单选题 / 多选题 / 判断题。</p></div><a class="btn btn-secondary" href="/api/v1/question-banks/template" download="题目导入模板.xlsx">下载 XLSX 模板</a></header>
             <div class="card-body">
                 <div class="form-grid">
                     <div class="field"><label for="import-bank">目标题库</label><select id="import-bank" class="select" @bind="_bankId" @bind:after="BankChanged" disabled="@_busy"><option value="0">请选择题库</option>@foreach (var bank in _banks) { <option value="@bank.Id">@bank.Name</option> }</select><span class="field-hint">@(_banks.FirstOrDefault(x => x.Id == _bankId) is { } selectedBank ? $"所属部门：{selectedBank.DepartmentName}" : "请选择当前账号有导入权限的启用题库。")</span></div>

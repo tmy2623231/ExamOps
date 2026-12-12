@@ -1,6 +1,5 @@
 <!-- Lucian UX/UI Prompt #042 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#042 -->
 @page "/exams/quick-publish"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Permissions.ExamTaskCreate)]
 @using System.Globalization
 @inject QuickPublishService QuickPublishSvc
@@ -124,7 +123,7 @@ else
                     </div>
 
                     <p class="qp-template-row">
-                        <a class="btn btn-ghost btn-sm" href="/api/question-banks/template" target="_blank">下载 XLSX 模板</a>
+                        <a class="btn btn-ghost btn-sm" href="/api/v1/question-banks/template" target="_blank">下载 XLSX 模板</a>
                         <span class="field-hint">支持题型：单选题 / 多选题 / 判断题</span>
                     </p>
 
@@ -169,7 +168,7 @@ else
                                     <p class="field-hint">上传官方 <code>.xlsx</code> 题目模板，系统将自动校验、导入并发布题目到“@sb.BankName”。</p>
                                 </div>
                                 <div class="qp-upload-actions">
-                                    <a class="btn btn-ghost btn-sm" href="/api/question-banks/template" target="_blank">下载模板</a>
+                                    <a class="btn btn-ghost btn-sm" href="/api/v1/question-banks/template" target="_blank">下载模板</a>
                                     <label class="btn btn-secondary btn-sm qp-file-label">
                                         <span>@(_uploading ? "正在导入…" : "上传 .xlsx 并自动发布")</span>
                                         <InputFile OnChange="OnQuickUploadAsync" accept=".xlsx" disabled="@(_uploading || _busy)" />
@@ -185,7 +184,7 @@ else
                                     <p class="field-hint">可下载官方模板后联系题库管理员导入；或直接选用已有题库发布考试。</p>
                                 </div>
                                 <div class="qp-upload-actions">
-                                    <a class="btn btn-ghost btn-sm" href="/api/question-banks/template" target="_blank">下载模板</a>
+                                    <a class="btn btn-ghost btn-sm" href="/api/v1/question-banks/template" target="_blank">下载模板</a>
                                 </div>
                             </div>
                         }

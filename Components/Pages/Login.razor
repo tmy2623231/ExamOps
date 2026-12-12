@@ -1,11 +1,14 @@
 @page "/login"
+@attribute [ExcludeFromInteractiveRouting]
 @attribute [AllowAnonymous]
 @attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("login")]
 @layout ExamOps.Components.Layout.AuthLayout
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Authentication.Cookies
+@using ExamOps.Infra.Auth
 @inject AuthService AuthService
+@inject SignInPreparer SignIn
 @inject IHttpContextAccessor HttpContextAccessor
 @inject NavigationManager Navigation
 
@@ -27,7 +30,7 @@
         <p class="login-foot">SQL-first · PostgreSQL 17 · Blazor Server</p>
     </aside>
     <div class="login-pane">
-        <div class="login-theme"><ThemeSkySwitch /></div>
+        <div class="login-theme"><LoginThemeSwitch /></div>
         <section class="login-card card" aria-labelledby="login-title">
             <div class="login-heading">
                 <h1 id="login-title">考试平台登录</h1>
@@ -86,8 +89,8 @@
             _error = result.Error;
             return;
         }
-        var principal = AuthService.CreatePrincipal(result.Value, Input.RememberMe);
-        var authProps = AuthService.CreateAuthProperties(Input.RememberMe);
+        var principal = SignIn.CreatePrincipal(result.Value);
+        var authProps = SignIn.CreateAuthProperties(Input.RememberMe);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
         var destination = result.Value.MustChangePassword ? "/account/password" : (IsLocalReturnUrl(ReturnUrl) ? ReturnUrl! : "/");
         Navigation.NavigateTo(destination, forceLoad: true);

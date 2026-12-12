@@ -1,5 +1,4 @@
 @page "/org/users"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Permissions.UserRead)]
 @using ExamOps.Model.Enums
 @using ExamOps.Model.Common
@@ -178,7 +177,7 @@ else
     <ChildContent>
         <p class="field-hint">下载官方模板填写账号、姓名、部门名称与岗位角色（考生/部门考务/命题老师/阅卷复核员），密码留空将自动生成 13 位强密码。</p>
         <div class="user-import-bar">
-            <a class="btn btn-secondary btn-sm" href="/api/user-imports/template" target="_blank">下载员工导入模板 (.xlsx)</a>
+            <a class="btn btn-secondary btn-sm" href="/api/v1/user-imports/template" target="_blank">下载员工导入模板 (.xlsx)</a>
             <label class="btn btn-primary btn-sm user-import-file">
                 <span>@(_importing ? "正在解析导入…" : "选择 .xlsx 文件并导入")</span>
                 <InputFile OnChange="OnImportFileAsync" accept=".xlsx" disabled="@_importing" />

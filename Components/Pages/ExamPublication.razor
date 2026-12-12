@@ -1,6 +1,5 @@
 @page "/exams/publication"
 @attribute [Authorize(Policy = Permissions.ExamResultPublish)]
-@rendermode InteractiveServer
 @inject ResultReleaseService Service
 @inject ILogger<ExamPublication> Logger
 @implements IAsyncDisposable

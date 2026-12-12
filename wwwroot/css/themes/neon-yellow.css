@@ -1,0 +1,176 @@
+/* ExamOps Theme · neon-yellow（饱和黄荧光）· 50-ui/05 §3
+   亮色 [data-theme="neon-yellow"] / 暗色 [data-theme="neon-yellow-dark"] 同批交付（D3/C1）。
+   亮色块并列 :root 作为缺省兜底，保证 pre-paint 引导前不会裸奔。
+   本文件只覆盖语义色令牌 + color-scheme + 阴影；字体/间距/圆角/动效/层级仍由 base/variables.css 提供。
+   决策登记：主题名 neon-yellow · 产品类型 考试运营后台 · 决策日期 2026-12-12（AGENTS.md 由 T3a 写入，D13）。
+   D6 语义消歧（修复 P0-7 九处 #FFD600 塌缩）：
+   - 主色保留 #FFD600；
+   - 警告改琥珀（dark #F59E0B / ink #FBBF24），与主色色相明度同时拉开，不再承担主色语义；
+   - 链接 / 焦点 / 点缀(accent) 改信号橙系（#FF7833），焦点环暗底 ≈6.4:1、亮色焦点 #C83E00 黄底 ≈3.3:1（P1-8）；
+   - 边框墨 --color-border-ink 与侧栏激活 --sidebar-active-ink 保留黄，靠粗细与双编码区分：
+     侧栏激活项已配 font-weight:700 + 高亮条（FluidSidebar.razor.css .u040-it.is-active / .u040-hl::before）。
+   对比度抽验：dark link/focus #FF7833 vs #0B0C0E ≈7.1:1；dark warning #F59E0B ≈8.7:1；
+   light info #475569 vs #F4F2EB ≈6.7:1（全部 ≥4.5:1 正文线 / ≥3:1 非文本线）。 */
+:root,
+[data-theme="neon-yellow"] {
+  color-scheme: light;
+
+  /* Light · warm paper surfaces + carbon ink */
+  --color-bg: #F4F2EB;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #ECE9DF;
+  --color-surface-3: #DEDACF;
+  --color-ink: #0D0E11;
+  --color-text: #0D0E11;
+  --color-ink-2: #32363F;
+  --color-ink-3: #5A606D;
+  --color-border: #D6D2C4;
+  --color-border-strong: #B6B09E;
+  --color-border-ink: #0D0E11;
+
+  /* 1st primary · saturated yellow — always paired with carbon ink, NEVER white */
+  --color-primary: #F5C400;
+  --color-primary-hover: #E5B400;
+  --color-primary-active: #D1A400;
+  --color-primary-soft: rgba(245, 196, 0, 0.22);
+  --color-on-primary: #0D0E11;
+
+  /* 3rd accent · fluorescent orange signal */
+  --color-signal: #FF5500;
+  --color-signal-ink: #C83E00;
+  --color-signal-soft: rgba(255, 85, 0, 0.14);
+  --color-on-signal: #0D0E11;
+  --color-secondary: #FF5500;
+  --color-accent: #FF5500;
+  --color-on-accent: #FFFFFF;
+  --color-accent-ink: #0D0E11;
+
+  --color-link: #0D0E11;
+  --color-link-hover: #C83E00;
+  --color-focus: #C83E00;
+  --color-success: #0F8A5F;
+  --color-success-ink: #0B6A49;
+  --color-success-soft: #DCFCE7;
+  --color-warning: #B45309;
+  --color-warning-ink: #854D0E;
+  /* P1-7：原 #FEF08A 偏主色，改琥珀 #FEF3C7，与主色拉开 */
+  --color-warning-soft: #FEF3C7;
+  --color-danger: #D92D20;
+  --color-danger-ink: #991B1B;
+  --color-danger-soft: #FEE2E2;
+  --color-on-danger: #FFFFFF;
+  /* P1-7：原 info 与正文墨同值，改碳素板岩并配中性 soft */
+  --color-info: #475569;
+  --color-info-soft: rgba(71, 85, 105, 0.14);
+  --color-backdrop: rgba(13, 14, 17, 0.5);
+
+  --shadow-sm: 0 1px 2px rgba(13, 14, 17, 0.05), 0 1px 1px rgba(13, 14, 17, 0.03);
+  --shadow-md: 0 10px 26px -12px rgba(13, 14, 17, 0.16), 0 2px 6px -2px rgba(13, 14, 17, 0.06);
+  --shadow-lg: 0 24px 60px -20px rgba(13, 14, 17, 0.28);
+
+  /* Side rail · light: warm paper + carbon ink (switches with theme) */
+  --sidebar-bg: #FFFFFF;
+  --sidebar-surface-2: #ECE9DF;
+  --sidebar-border: #D6D2C4;
+  --sidebar-control-border: #767C88;
+  --sidebar-ink: #0D0E11;
+  --sidebar-ink-2: #32363F;
+  --sidebar-ink-3: #5A606D;
+  --sidebar-active-bg: rgba(245, 196, 0, 0.24);
+  --sidebar-active-ink: #0D0E11;
+  --sidebar-active-bar: #0D0E11;
+}
+
+[data-theme="neon-yellow-dark"] {
+  color-scheme: dark;
+
+  --color-bg: #0B0C0E;
+  --color-surface: #14161A;
+  --color-surface-2: #1D2026;
+  --color-surface-3: #282C35;
+  --color-ink: #F7F8FA;
+  --color-text: #F7F8FA;
+  --color-ink-2: #CFD5DE;
+  --color-ink-3: #9BA3B2;
+  --color-border: rgba(255, 255, 255, 0.12);
+  --color-border-strong: rgba(255, 255, 255, 0.26);
+  /* D6：边框墨保留黄，粗细/双编码区分（当前唯一用法为强调型边框） */
+  --color-border-ink: #FFD600;
+
+  /* D6：主色保留 #FFD600 */
+  --color-primary: #FFD600;
+  --color-primary-hover: #FFE138;
+  --color-primary-active: #E6BE00;
+  --color-primary-soft: rgba(255, 214, 0, 0.16);
+  --color-on-primary: #0D0E11;
+
+  --color-signal: #FF5500;
+  --color-signal-ink: #FF7833;
+  --color-signal-soft: rgba(255, 85, 0, 0.20);
+  --color-on-signal: #0D0E11;
+  --color-secondary: #FF6A1A;
+  /* D6：accent/点缀与链接/焦点从 #FFD600 改信号橙系，与主色拉开 */
+  --color-accent: #FF6A1A;
+  --color-on-accent: #0D0E11;
+  --color-accent-ink: #FF7833;
+
+  --color-link: #FF7833;
+  --color-link-hover: #FF9E66;
+  --color-focus: #FF7833;
+  --color-success: #22C55E;
+  --color-success-ink: #4ADE80;
+  --color-success-soft: rgba(34, 197, 94, 0.16);
+  /* D6：警告改琥珀，不再是主色黄 */
+  --color-warning: #F59E0B;
+  --color-warning-ink: #FBBF24;
+  --color-warning-soft: rgba(245, 158, 11, 0.16);
+  --color-danger: #FF4D4F;
+  --color-danger-ink: #FCA5A5;
+  --color-danger-soft: rgba(255, 77, 79, 0.18);
+  --color-on-danger: #FFFFFF;
+  --color-info: #FF7833;
+  --color-info-soft: rgba(255, 85, 0, 0.18);
+  --color-backdrop: rgba(0, 0, 0, 0.72);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 24px 64px -20px rgba(0, 0, 0, 0.75);
+
+  /* Side rail · dark: carbon ink (switches with theme) */
+  --sidebar-bg: #111317;
+  --sidebar-surface-2: #1C1F26;
+  --sidebar-border: rgba(255, 255, 255, 0.10);
+  --sidebar-control-border: rgba(255, 255, 255, 0.38);
+  --sidebar-ink: #F5F5F0;
+  --sidebar-ink-2: #C2C6CE;
+  --sidebar-ink-3: #8E95A2;
+  --sidebar-active-bg: rgba(255, 214, 0, 0.16);
+  /* D6：侧栏激活保留黄，双编码 = font-weight:700 + 高亮条（.u040-it.is-active / .u040-hl::before） */
+  --sidebar-active-ink: #FFD600;
+  --sidebar-active-bar: var(--ux-grad);
+
+  /* Lucian UX/UI --ux-* token bridge — fully redeclared for the dark flagship state */
+  --ux-page: var(--color-bg);
+  --ux-surface: var(--color-surface);
+  --ux-surface-2: var(--color-surface-2);
+  --ux-surface-3: var(--color-surface-3);
+  --ux-ink: var(--color-ink);
+  --ux-ink-2: var(--color-ink-2);
+  --ux-ink-3: var(--color-ink-3);
+  --ux-line: rgba(255, 255, 255, 0.10);
+  --ux-line-2: rgba(255, 255, 255, 0.20);
+  --ux-accent: var(--color-signal-ink);
+  --ux-accent-2: var(--color-secondary);
+  --ux-accent-soft: var(--color-signal-soft);
+  --ux-accent-ink: var(--color-on-accent);
+  --ux-mint: var(--color-success);
+  --ux-warn: var(--color-warning);
+  --ux-danger: var(--color-danger);
+  --ux-glass: rgba(20, 22, 26, 0.72);
+  --ux-glass-line: rgba(255, 255, 255, 0.16);
+  --ux-shadow: rgba(0, 0, 0, 0.45);
+  --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+  --ux-grad: linear-gradient(120deg, var(--brand-yellow) 0%, var(--brand-orange) 100%);
+  --ux-ease: var(--ease-default);
+  --ux-spring: var(--ease-spring);
+}
