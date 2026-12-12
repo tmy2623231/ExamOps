@@ -15,6 +15,7 @@ public sealed class QuickPublishService(
     ExamTaskService tasks,
     AssignmentService assignments,
     QuestionService questions,
+    QuestionRepository questionStore,
     AuditRepository audit,
     ExamIdempotencyService idempotency,
     DataScopeService scope,
@@ -31,11 +32,7 @@ public sealed class QuickPublishService(
         if (banks.Count == 0) return [];
 
         var bankIds = banks.Select(b => b.Id).ToArray();
-        var stats = await uow.Db.Questions.AsNoTracking()
-            .Where(q => bankIds.Contains(q.BankId) && q.Status != "Archived")
-            .GroupBy(q => new { q.BankId, q.Status, q.Type })
-            .Select(g => new { g.Key.BankId, g.Key.Status, g.Key.Type, Count = g.Count() })
-            .ToListAsync();
+        var stats = await questionStore.GetBankTypeStatsAsync(uow.Db, bankIds);
 
         return banks.Select(b => new QuickBankSummary(
             b.Id,
@@ -55,16 +52,12 @@ public sealed class QuickPublishService(
         if (!currentUser.HasPermission(Permissions.QuestionPublish))
             return Result<int>.Fail("无权发布题目", "PERMISSION_DENIED");
 
-        var drafts = await (from q in uow.Db.Questions.AsNoTracking()
-                            join v in uow.Db.QuestionVersions.AsNoTracking() on q.Id equals v.QuestionId
-                            where q.BankId == bankId && q.Status == "Draft" && v.Status == "Draft"
-                            select new { q.Id, VersionId = v.Id, q.RowVersion })
-            .ToListAsync();
+        var drafts = await questionStore.GetDraftPublishCandidatesAsync(uow.Db, bankId);
 
         var published = 0;
-        foreach (var d in drafts.GroupBy(x => x.Id).Select(g => g.OrderByDescending(x => x.VersionId).First()))
+        foreach (var d in drafts.GroupBy(x => x.QuestionId).Select(g => g.OrderByDescending(x => x.VersionId).First()))
         {
-            var r = await questions.PublishAsync(d.Id, d.VersionId, d.RowVersion);
+            var r = await questions.PublishAsync(d.QuestionId, d.VersionId, d.RowVersion);
             if (r.IsSuccess) published++;
         }
         return Result<int>.Ok(published);

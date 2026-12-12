@@ -10,7 +10,8 @@ namespace ExamOps.Infra.Auth;
 /// </summary>
 public sealed class UserPrincipalAccessor(
     IHttpContextAccessor httpContextAccessor,
-    IServiceProvider serviceProvider) : IUserPrincipalAccessor
+    IServiceProvider serviceProvider,
+    LastRequestInfoStore lastRequestInfo) : IUserPrincipalAccessor
 {
     private ClaimsPrincipal? _cachedPrincipal;
     private AuditRequestInfo? _requestInfo;
@@ -75,6 +76,11 @@ public sealed class UserPrincipalAccessor(
                 http.Request.Headers.UserAgent.ToString());
             return _requestInfo;
         }
-        return _requestInfo ?? new AuditRequestInfo(null, null, null);
+        if (_requestInfo is not null) return _requestInfo;
+        // 电路内没有 HttpContext：回填该用户最近一次 HTTP 请求的来源信息（P1-18）。
+        if (CurrentPrincipal is { } principal && long.TryParse(principal.FindFirstValue("examops_user_id"), out var userId)
+            && lastRequestInfo.TryGet(userId, out var info))
+            return new AuditRequestInfo(null, info.Ip, info.UserAgent);
+        return new AuditRequestInfo(null, null, null);
     }
 }

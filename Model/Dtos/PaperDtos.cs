@@ -60,9 +60,9 @@ public sealed record ApiAuditMetadata(string? IdempotencyKey, string? RequestHas
 public sealed record PaperUpdateApiInput(long RowVersion, long VersionRowVersion, string Title, int DurationMinutes,
     IReadOnlyList<PaperSectionInput> Sections);
 public sealed record PaperCopyApiInput(long RowVersion);
-public sealed record PaperAddQuestionApiInput(long SectionId, long QuestionVersionId, long RowVersion, long VersionRowVersion);
-public sealed record PaperDeleteQuestionApiInput(long RowVersion, long VersionRowVersion);
-public sealed record PaperSectionReplaceApiInput(long RowVersion, long VersionRowVersion, IReadOnlyList<PaperSectionInput> Sections);
+public sealed record PaperAddQuestionApiInput(long VersionId, long SectionId, long QuestionVersionId, long RowVersion, long VersionRowVersion);
+public sealed record PaperDeleteQuestionApiInput(long VersionId, long RowVersion, long VersionRowVersion);
+public sealed record PaperSectionReplaceApiInput(long VersionId, long RowVersion, long VersionRowVersion, IReadOnlyList<PaperSectionInput> Sections);
 public sealed record PaperPublishApiInput(long VersionId, long RowVersion, long VersionRowVersion);
 
 public static class PaperPreviewBuilder

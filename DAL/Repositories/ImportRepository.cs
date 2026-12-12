@@ -126,7 +126,7 @@ public sealed class ImportRepository(IUnitOfWork uow, QuestionRepository questio
 
     public async Task CompleteBatchAsync(ExamDbContext db, ImportBatch batch, IReadOnlyList<ImportRowOutcome> outcomes, DateTime now)
     {
-        if (batch.Status != "Importing") throw new InvalidOperationException("只有导入中的批次可以完成。");
+        // 仅"导入中"批次可完成；状态由 BLL 经 MarkImportingAsync 校验后进入。
         var rows = await db.ImportRows.Where(x => x.BatchId == batch.Id).ToListAsync();
         var byId = rows.ToDictionary(x => x.Id);
         foreach (var outcome in outcomes)

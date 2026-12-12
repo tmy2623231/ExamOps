@@ -1,4 +1,3 @@
-using ExamOps.Api;
 using ExamOps.BLL;
 using ExamOps.DAL;
 using ExamOps.DAL.Repositories;
@@ -8,10 +7,8 @@ using ExamOps.Infra.Logging;
 using ExamOps.Infra.Storage;
 using ExamOps.Infra.Verification;
 using ExamOps.Model.Common;
-using ExamOps.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.RateLimiting;
@@ -43,8 +40,19 @@ public static class ServiceCollectionExtensions
             options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
         }).ConfigureApiBehaviorOptions(options =>
         {
-            options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(
-                ApiEnvelope<object>.Fail("请求参数无效", "VALIDATION_ERROR"));
+            options.InvalidModelStateResponseFactory = context =>
+            {
+                var problem = new ProblemDetails
+                {
+                    Title = "请求参数无效",
+                    Status = StatusCodes.Status400BadRequest,
+                    Detail = "请检查请求参数后重试",
+                    Instance = context.HttpContext.Request.Path
+                };
+                problem.Extensions["code"] = "VALIDATION_ERROR";
+                problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+                return new BadRequestObjectResult(problem);
+            };
         });
         services.AddCascadingAuthenticationState();
         services.AddHttpContextAccessor();
@@ -58,7 +66,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<LoginThrottleService>();
         services.AddSingleton<UserSessionRegistry>();
         services.AddSingleton<IUserSessionInvalidator>(sp => sp.GetRequiredService<UserSessionRegistry>());
-        services.AddSingleton<PasswordHasher<AppUser>>();
+        services.AddSingleton<LastRequestInfoStore>();
+        services.AddSingleton<IPasswordHasher, AppPasswordHasher>();
+        services.AddSingleton<SignInPreparer>();
         services.AddSingleton<IFileStorage>(sp => new FileStorage(uploadRoot, tmpRoot, exportRoot, sp.GetRequiredService<IClock>()));
         services.AddSingleton<StartupValidator>();
         services.AddSingleton<IHostedService>(sp => new DataCleanupService(
@@ -106,7 +116,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OutboxConsumerService>();
         services.AddScoped<IUserPrincipalAccessor, UserPrincipalAccessor>();
         services.AddScoped<ICurrentUser, CurrentUserService>();
+        services.AddScoped<IApiIdempotencyAudit, ApiIdempotencyAuditService>();
         services.AddScoped<DataScopeService>();
+        services.AddScoped<SessionProbeService>();
         services.AddScoped<OrganizationService>();
         services.AddScoped<UserService>();
         services.AddScoped<RoleService>();

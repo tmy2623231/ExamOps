@@ -15,6 +15,7 @@ public sealed class ExamAttemptService(
     AttemptRepository attempts,
     AssignmentRepository assignments,
     ExamTaskRepository tasks,
+    ReportRepository reports,
     AuditRepository audit,
     OutboxRepository outbox,
     ExamIdempotencyService idempotency,
@@ -38,8 +39,7 @@ public sealed class ExamAttemptService(
     {
         await currentUser.LoadAsync();
         var userId = RequireCandidate();
-        var taskId = await uow.Db.ExamAssignments.AsNoTracking().Where(x => x.Id == assignmentId && x.UserId == userId)
-            .Select(x => (long?)x.TaskId).FirstOrDefaultAsync();
+        var taskId = await assignments.GetTaskIdForUserAsync(uow.Db, assignmentId, userId);
         if (!taskId.HasValue) return Result<StartAttemptResult>.Fail("安排不存在", "NOT_FOUND");
         StartAttemptResult? replay = null;
         try
@@ -153,9 +153,10 @@ public sealed class ExamAttemptService(
         var userId = RequireCandidate();
         var attempt = await attempts.GetNoTrackingAsync(uow.Db, attemptId);
         if (attempt is null) return null;
-        var assignment = await uow.Db.ExamAssignments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == attempt.AssignmentId);
+        var assignment = await assignments.GetNoTrackingAsync(uow.Db, attempt.AssignmentId);
         if (assignment is null || assignment.UserId != userId) return null;
-        var task = await uow.Db.ExamTasks.AsNoTracking().FirstAsync(x => x.Id == assignment.TaskId);
+        var task = await tasks.GetNoTrackingAsync(uow.Db, assignment.TaskId);
+        if (task is null) return null;
         var stored = Deserialize<StoredPaper>(attempt.PaperSnapshotJson);
         var paper = await BuildPaperAsync(uow.Db, stored, attempt.Id);
         var now = clock.UtcNow;
@@ -172,10 +173,7 @@ public sealed class ExamAttemptService(
         await currentUser.LoadAsync();
         var userId = RequireCandidate();
         if (input.Answers.Count > 500) return Result.Fail("单次保存题目过多", "VALIDATION_ERROR");
-        var scopeInfo = await (from a in uow.Db.ExamAttempts.AsNoTracking()
-                               join asn in uow.Db.ExamAssignments.AsNoTracking() on a.AssignmentId equals asn.Id
-                               where a.Id == attemptId && asn.UserId == userId
-                               select new { asn.TaskId, AssignmentId = asn.Id }).FirstOrDefaultAsync();
+        var scopeInfo = await attempts.GetScopeAsync(uow.Db, attemptId, userId);
         if (scopeInfo is null) return Result.Fail("答卷不存在", "NOT_FOUND");
         Result? outcome = null;
         try
@@ -234,10 +232,7 @@ public sealed class ExamAttemptService(
     {
         await currentUser.LoadAsync();
         var userId = RequireCandidate();
-        var scopeInfo = await (from a in uow.Db.ExamAttempts.AsNoTracking()
-                               join asn in uow.Db.ExamAssignments.AsNoTracking() on a.AssignmentId equals asn.Id
-                               where a.Id == attemptId && asn.UserId == userId
-                               select new { asn.TaskId, AssignmentId = asn.Id }).FirstOrDefaultAsync();
+        var scopeInfo = await attempts.GetScopeAsync(uow.Db, attemptId, userId);
         if (scopeInfo is null) return Result<AttemptSubmitResult>.Fail("答卷不存在", "NOT_FOUND");
         AttemptSubmitResult? replay = null;
         try
@@ -266,9 +261,9 @@ public sealed class ExamAttemptService(
             });
             if (replay is not null && !replay.Replayed)
             {
-                var submittedTaskId = await uow.Db.ExamAssignments.AsNoTracking()
-                    .Where(x => x.Id == uow.Db.ExamAttempts.Where(a => a.Id == attemptId).Select(a => a.AssignmentId).FirstOrDefault())
-                    .Select(x => (long?)x.TaskId).FirstOrDefaultAsync();
+                var attemptAssignmentId = await attempts.GetAssignmentIdAsync(uow.Db, attemptId);
+                var submittedTaskId = attemptAssignmentId is null
+                    ? null : await assignments.GetTaskIdByAssignmentAsync(uow.Db, attemptAssignmentId.Value);
                 if (submittedTaskId.HasValue) await results.TryAutoPublishAsync(submittedTaskId.Value);
             }
             return Result<AttemptSubmitResult>.Ok(replay!);
@@ -284,19 +279,20 @@ public sealed class ExamAttemptService(
         var userId = RequireCandidate();
         var attempt = await attempts.GetNoTrackingAsync(uow.Db, attemptId);
         if (attempt is null) return null;
-        var assignment = await uow.Db.ExamAssignments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == attempt.AssignmentId);
+        var assignment = await assignments.GetNoTrackingAsync(uow.Db, attempt.AssignmentId);
         if (assignment is null || assignment.UserId != userId) return null;
-        var task = await uow.Db.ExamTasks.AsNoTracking().FirstAsync(x => x.Id == assignment.TaskId);
+        var task = await tasks.GetNoTrackingAsync(uow.Db, assignment.TaskId);
+        if (task is null) return null;
         var published = task.ResultStatus == "Published";
-        var snapshot = published ? await results.GetPublishedItemAsync(assignment.Id, userId) : null;
+        var snapshot = published ? await reports.GetPublishedItemAsync(uow.Db, assignment.Id, userId) : null;
         var finalAttempt = snapshot?.AttemptId is { } finalId
-            ? await uow.Db.ExamAttempts.AsNoTracking().Where(x => x.Id == finalId).Select(x => (int?)x.AttemptNo).FirstOrDefaultAsync()
+            ? await attempts.GetAttemptNoAsync(uow.Db, finalId)
             : null;
         return new AttemptResultDto(attempt.Id, task.Id, task.Title, attempt.AttemptNo, attempt.Status, task.ResultStatus,
             snapshot?.FinalScore, snapshot?.MaxScore ?? attempt.MaxScore, published && snapshot is not null,
             attempt.SubmittedAt, attempt.GradedAt, snapshot?.AttemptId, finalAttempt,
             published && task.ResultReleaseId is { } releaseId
-                ? await uow.Db.ResultReleases.AsNoTracking().Where(x => x.Id == releaseId).Select(x => (int?)x.ReleaseNo).FirstOrDefaultAsync()
+                ? await reports.GetReleaseNoAsync(uow.Db, releaseId)
                 : null);
     }
 
@@ -308,9 +304,10 @@ public sealed class ExamAttemptService(
         if (!reason.IsSuccess) return reason;
         var attempt = await attempts.GetNoTrackingAsync(uow.Db, attemptId);
         if (attempt is null) return Result.Fail("答卷不存在", "NOT_FOUND");
-        var assignment = await uow.Db.ExamAssignments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == attempt.AssignmentId);
+        var assignment = await assignments.GetNoTrackingAsync(uow.Db, attempt.AssignmentId);
         if (assignment is null) return Result.Fail("答卷不存在", "NOT_FOUND");
-        var task = await uow.Db.ExamTasks.AsNoTracking().FirstAsync(x => x.Id == assignment.TaskId);
+        var task = await tasks.GetNoTrackingAsync(uow.Db, assignment.TaskId);
+        if (task is null) return Result.Fail("答卷不存在", "NOT_FOUND");
         if (!await CanAccessTaskAsync(task)) return OutOfScope();
         Result? outcome = null;
         try
@@ -363,11 +360,8 @@ public sealed class ExamAttemptService(
             {
                 await uow.ExecuteInTransactionAsync(async db =>
                 {
-                    var scopeInfo = await (from a in db.ExamAttempts.AsNoTracking()
-                                           join asn in db.ExamAssignments.AsNoTracking() on a.AssignmentId equals asn.Id
-                                           where a.Id == item.Id
-                                           select new { asn.TaskId, AssignmentId = asn.Id }).FirstOrDefaultAsync();
-                    if (scopeInfo is null) return;
+                var scopeInfo = await attempts.GetScopeAsync(db, item.Id);
+                if (scopeInfo is null) return;
                     await ExamLockService.LockTaskAsync(db, scopeInfo.TaskId);
                     await ExamLockService.LockAssignmentAsync(db, scopeInfo.AssignmentId);
                     await ExamLockService.LockAttemptAsync(db, item.Id);
@@ -400,9 +394,9 @@ public sealed class ExamAttemptService(
                 // 考生交卷可能先赢得竞争；下一轮扫描会看到终态。
                 logger.LogDebug(ex, "超时交卷与考生操作并发，答卷 {AttemptId} 留待下一轮", item.Id);
             }
-            var taskId = await uow.Db.ExamAssignments.AsNoTracking()
-                .Where(x => x.Id == uow.Db.ExamAttempts.Where(a => a.Id == item.Id).Select(a => a.AssignmentId).FirstOrDefault())
-                .Select(x => (long?)x.TaskId).FirstOrDefaultAsync();
+            var attemptAssignmentId = await attempts.GetAssignmentIdAsync(uow.Db, item.Id);
+            var taskId = attemptAssignmentId is null
+                ? null : await assignments.GetTaskIdByAssignmentAsync(uow.Db, attemptAssignmentId.Value);
             if (taskId.HasValue) await results.TryAutoPublishAsync(taskId.Value);
         }
         return due.Count;

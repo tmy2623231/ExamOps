@@ -176,7 +176,7 @@ public sealed class QuestionRepository(IUnitOfWork uow)
         string stem, string answerJson, string difficulty, decimal defaultScore, string? analysis,
         IReadOnlyList<QuestionOption> options, IReadOnlyList<string> tagNames, IReadOnlyList<long> categoryIds, DateTime now)
     {
-        if (version.Status != "Draft") throw new InvalidOperationException("只有草稿版本可以修改。");
+        // 仅草稿版本可改；状态由 BLL 校验（DRAFT_NOT_FOUND）。
         question.UpdatedAt = now;
         question.RowVersion++;
         db.QuestionOptions.RemoveRange(db.QuestionOptions.Where(x => x.QuestionVersionId == version.Id));
@@ -328,6 +328,27 @@ public sealed class QuestionRepository(IUnitOfWork uow)
         => code is null ? Task.FromResult(false)
             : db.Questions.AsNoTracking().AnyAsync(x => x.BankId == bankId && x.ExternalCode == code && (excludeQuestionId == null || x.Id != excludeQuestionId));
 
+    /// <summary>题库按状态/题型统计（极速发布概览用）。</summary>
+    public async Task<IReadOnlyList<BankTypeStatRow>> GetBankTypeStatsAsync(ExamDbContext db, IReadOnlyList<long> bankIds)
+        => await db.Questions.AsNoTracking()
+            .Where(q => bankIds.Contains(q.BankId) && q.Status != "Archived")
+            .GroupBy(q => new { q.BankId, q.Status, q.Type })
+            .Select(g => new BankTypeStatRow(g.Key.BankId, g.Key.Status, g.Key.Type, g.Count()))
+            .ToListAsync();
+
+    /// <summary>题库内处于草稿态的题目及其草稿版本候选。</summary>
+    public async Task<IReadOnlyList<DraftPublishCandidate>> GetDraftPublishCandidatesAsync(ExamDbContext db, long bankId)
+        => await (from q in db.Questions.AsNoTracking()
+                  join v in db.QuestionVersions.AsNoTracking() on q.Id equals v.QuestionId
+                  where q.BankId == bankId && q.Status == "Draft" && v.Status == "Draft"
+                  select new DraftPublishCandidate(q.Id, v.Id, q.RowVersion))
+            .ToListAsync();
+
+    /// <summary>题库内已存在的外部编码集合（导入去重用）。</summary>
+    public async Task<IReadOnlyList<string>> GetExistingExternalCodesAsync(ExamDbContext db, long bankId)
+        => await db.Questions.AsNoTracking().Where(x => x.BankId == bankId && x.ExternalCode != null)
+            .Select(x => x.ExternalCode!).ToListAsync();
+
     public async Task<int> GetNextVersionNoAsync(ExamDbContext db, long questionId)
         => await db.QuestionVersions.AsNoTracking().Where(x => x.QuestionId == questionId).Select(x => (int?)x.VersionNo).MaxAsync() + 1 ?? 1;
 
@@ -444,3 +465,6 @@ public sealed class QuestionRepository(IUnitOfWork uow)
     private sealed record QuestionPageItem(long Id, long BankId, string BankName, string? ExternalCode, string Type, string Status,
         long RowVersion, long? VersionId);
 }
+
+public sealed record BankTypeStatRow(long BankId, string Status, string Type, int Count);
+public sealed record DraftPublishCandidate(long QuestionId, long VersionId, long RowVersion);

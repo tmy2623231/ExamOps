@@ -3,10 +3,11 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY ExamOps.sln ExamOps.csproj ./
-RUN dotnet restore ExamOps.sln
-
 COPY . .
+# 说明：必须在完整源码上下文就位后再 restore——先对裸 sln+csproj restore 再 COPY 会令
+# publish --no-restore 漏解析 Microsoft.AspNetCore.App.Internal.Assets（丢 _framework/blazor.web.js，
+# 容器内 Blazor 无法启动，R5-T4 真机实测）。完整上下文在场时 restore 结果含框架静态资源包。
+RUN dotnet restore ExamOps.sln
 RUN dotnet publish ExamOps.csproj -c Release -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final

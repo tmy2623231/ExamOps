@@ -7,20 +7,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExamOps.BLL;
 
-public sealed class ExamMaintenanceService(IUnitOfWork uow, AuditRepository audit, IClock clock, ILogger<ExamMaintenanceService> logger)
+public sealed class ExamMaintenanceService(IUnitOfWork uow, AssignmentRepository assignments, AuditRepository audit, IClock clock, ILogger<ExamMaintenanceService> logger)
 {
     public async Task<int> SynchronizeAssignmentsAsync(int limit = 500)
     {
         var now = clock.UtcNow;
         var localNow = TimeFormat.ToLocal(now);
-        var candidates = await uow.Db.ExamAssignments.AsNoTracking()
-            .Where(x => x.Status == AssignmentStatus.Pending || x.Status == AssignmentStatus.Available || x.Status == AssignmentStatus.Graded)
-            .OrderBy(x => x.Id).Take(Math.Clamp(limit, 1, 2000))
-            .Select(x => new
-            {
-                x.Id, x.RowVersion, x.Status, x.AvailableFrom, x.AvailableTo, x.TaskId,
-                TaskStatus = uow.Db.ExamTasks.Where(t => t.Id == x.TaskId).Select(t => t.Status).FirstOrDefault()!
-            }).ToListAsync();
+        var candidates = await assignments.GetSyncCandidatesAsync(uow.Db, Math.Clamp(limit, 1, 2000));
         var changed = 0;
         foreach (var item in candidates)
         {

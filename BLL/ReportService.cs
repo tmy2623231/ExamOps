@@ -42,8 +42,7 @@ public sealed class ReportService(
         var access = await EnsurePermissionAsync(Permissions.ReportRead);
         if (!access.IsSuccess) throw new InvalidOperationException(access.Code);
         var ids = await GetVisibleTaskIdsAsync(Permissions.ReportRead);
-        return await uow.Db.ExamTasks.AsNoTracking().Where(x => ids.Contains(x.Id)).OrderBy(x => x.Id)
-            .Select(x => new ReportTaskOption(x.Id, x.Title, x.ResultStatus)).ToListAsync();
+        return await reports.GetTaskOptionsAsync(uow.Db, ids);
     }
 
     public async Task<Result<ReportTable>> GetResultsAsync(long taskId)
@@ -225,7 +224,7 @@ public sealed class ReportService(
     {
         var permission = await EnsurePermissionAsync(Permissions.ReportExport);
         if (!permission.IsSuccess) return Result<ExportDownload>.Fail(permission.Error!, permission.Code);
-        var entity = await uow.Db.ReportExports.AsNoTracking().SingleOrDefaultAsync(x => x.Id == exportId);
+        var entity = await reports.GetExportAsync(uow.Db, exportId);
         if (entity is null || entity.ExpiresAt <= clock.UtcNow)
             return Result<ExportDownload>.Fail("导出文件不存在或已过期", "NOT_FOUND");
         if (entity.TaskId is not { } taskId || entity.CreatedBy != currentUser.Id)
@@ -277,14 +276,20 @@ public sealed class ReportService(
 
     private async Task<IReadOnlyList<long>> GetVisibleTaskIdsAsync(string permission)
     {
+        IReadOnlyList<long>? departments;
+        IReadOnlyList<long> assigned;
         if (scope.HasGlobalAccess(permission))
-            return await uow.Db.ExamTasks.AsNoTracking().OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
-        var departments = await scope.GetAccessibleDepartmentIdsAsync(permission) ?? [];
-        var assigned = await scope.GetAssignedTaskIdsAsync(permission);
-        if (departments.Count == 0 && assigned.Count == 0) return [];
-        return await uow.Db.ExamTasks.AsNoTracking()
-            .Where(x => departments.Contains(x.DepartmentId) || assigned.Contains(x.Id))
-            .OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+        {
+            departments = null;
+            assigned = [];
+        }
+        else
+        {
+            departments = await scope.GetAccessibleDepartmentIdsAsync(permission) ?? [];
+            assigned = await scope.GetAssignedTaskIdsAsync(permission);
+            if (departments.Count == 0 && assigned.Count == 0) return [];
+        }
+        return await reports.GetTaskIdsAsync(uow.Db, departments, assigned);
     }
 
     private async Task<Result<PublishedSnapshot>> RequirePublishedSnapshotAsync(ExamTask task)

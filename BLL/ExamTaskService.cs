@@ -13,6 +13,8 @@ namespace ExamOps.BLL;
 public sealed class ExamTaskService(
     IUnitOfWork uow,
     ExamTaskRepository tasks,
+    UserRepository users,
+    PaperRepository papers,
     AssignmentService assignments,
     DataScopeService scope,
     AuditRepository audit,
@@ -289,7 +291,7 @@ public sealed class ExamTaskService(
         var task = await tasks.GetNoTrackingAsync(uow.Db, taskId);
         if (task is null) return Result.Fail("考试任务不存在", "NOT_FOUND");
         if (!await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, Permissions.ExamTaskUpdate)) return OutOfScope();
-        var user = await uow.Db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == input.UserId);
+        var user = await users.GetNoTrackingAsync(uow.Db, input.UserId);
         if (user is null || user.Status != "Active") return Result.Fail("只能添加启用用户", "USER_DISABLED");
         try
         {
@@ -358,10 +360,7 @@ public sealed class ExamTaskService(
     private async Task<Result?> ValidatePaperAsync(long? versionId, long departmentId, bool published)
     {
         if (versionId is null) return published ? Result.Fail("请先选择已发布试卷", "PAPER_VERSION_NOT_PUBLISHED") : null;
-        var paper = await (from version in uow.Db.PaperVersions.AsNoTracking()
-                           join item in uow.Db.Papers.AsNoTracking() on version.PaperId equals item.Id
-                           where version.Id == versionId.Value
-                           select new { version.Status, item.DepartmentId }).FirstOrDefaultAsync();
+        var paper = await papers.GetVersionRefAsync(uow.Db, versionId.Value);
         if (paper is null || paper.DepartmentId != departmentId || (published && paper.Status != "Published"))
             return Result.Fail("试卷版本不存在、部门不匹配或尚未发布", "PAPER_VERSION_NOT_PUBLISHED");
         return null;

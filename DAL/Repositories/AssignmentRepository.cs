@@ -2,6 +2,7 @@ using ExamOps.DAL;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Entities;
+using ExamOps.Model.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOps.DAL.Repositories;
@@ -111,6 +112,30 @@ public sealed class AssignmentRepository(IClock clock)
         => db.ExamAssignments.AsNoTracking().FirstOrDefaultAsync(x => x.TaskId == taskId
             && x.UserId == userId && x.ReissuedFromId == reissuedFromId);
 
+    public Task<ExamAssignment?> GetNoTrackingAsync(ExamDbContext db, long assignmentId)
+        => db.ExamAssignments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assignmentId);
+
+    public Task<long?> GetTaskIdByAssignmentAsync(ExamDbContext db, long assignmentId)
+        => db.ExamAssignments.AsNoTracking().Where(x => x.Id == assignmentId)
+            .Select(x => (long?)x.TaskId).SingleOrDefaultAsync();
+
+    public Task<long?> GetTaskIdForUserAsync(ExamDbContext db, long assignmentId, long userId)
+        => db.ExamAssignments.AsNoTracking().Where(x => x.Id == assignmentId && x.UserId == userId)
+            .Select(x => (long?)x.TaskId).FirstOrDefaultAsync();
+
+    public Task<string?> GetDepartmentPathAsync(ExamDbContext db, long departmentId)
+        => db.Departments.AsNoTracking().Where(x => x.Id == departmentId).Select(x => x.Path).FirstOrDefaultAsync();
+
+    /// <summary>窗口同步扫描候选；状态迁移判断与落库由 BLL 完成。</summary>
+    public async Task<IReadOnlyList<AssignmentSyncCandidate>> GetSyncCandidatesAsync(ExamDbContext db, int limit)
+        => await db.ExamAssignments.AsNoTracking()
+            .Where(x => x.Status == AssignmentStatus.Pending || x.Status == AssignmentStatus.Available
+                || x.Status == AssignmentStatus.Graded)
+            .OrderBy(x => x.Id).Take(limit)
+            .Select(x => new AssignmentSyncCandidate(x.Id, x.RowVersion, x.Status, x.AvailableFrom, x.AvailableTo, x.TaskId,
+                db.ExamTasks.Where(t => t.Id == x.TaskId).Select(t => t.Status).FirstOrDefault()!))
+            .ToListAsync();
+
     public async Task<IReadOnlyList<AssignmentTargetUser>> ResolveTargetsAsync(ExamDbContext db, long taskId,
         string taskDepartmentPath, AssignmentTargetInput target)
     {
@@ -213,3 +238,6 @@ public sealed class AssignmentRepository(IClock clock)
 public sealed record AssignmentTargetUser(long UserId, string DisplayName, long DepartmentId,
     string DepartmentName, string DepartmentPath, string UserStatus, long? ExistingAssignmentId,
     string? ExistingStatus);
+
+public sealed record AssignmentSyncCandidate(long Id, long RowVersion, string Status,
+    DateTime AvailableFrom, DateTime AvailableTo, long TaskId, string TaskStatus);

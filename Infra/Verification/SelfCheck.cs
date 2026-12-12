@@ -8,7 +8,10 @@ using ExamOps.Infra.Ui;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Enums;
+using ExamOps.Model.Entities;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -38,6 +41,8 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         Check(DataScopeRules.MatchesDepartment("DepartmentSubtree", 3, "001.002.001.", 2, "001.002."),
             "department subtree scope includes children");
         CheckCircuitUserFallback();
+        CheckPasswordHasherAndSignIn();
+        CheckCircuitAuditRequestInfo();
         CheckCleanup();
         CheckQrCapacity();
         CheckLanProbe();
@@ -59,6 +64,57 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         currentUser.LoadAsync().GetAwaiter().GetResult();
         Check(currentUser.IsAuthenticated && currentUser.HasPermission(Permissions.DepartmentRead),
             "current user resolves authenticated Blazor circuit principal when HttpContext is null");
+    }
+
+    private void CheckPasswordHasherAndSignIn()
+    {
+        IPasswordHasher hasher = new AppPasswordHasher();
+        var user = new AppUser { Username = "self-check" };
+        var hash = hasher.HashPassword(user, "correct-horse-123");
+        Check(hasher.VerifyHashedPassword(user, hash, "correct-horse-123"),
+            "password hasher verifies the correct password");
+        Check(!hasher.VerifyHashedPassword(user, hash, "wrong-password-123"),
+            "password hasher rejects a wrong password");
+        Check(!hasher.VerifyHashedPassword(user, null, "correct-horse-123"),
+            "password hasher rejects an empty stored hash");
+
+        var preparer = new SignInPreparer(clock);
+        var authUser = new AuthenticatedUser(7, "self-check", "自检用户", 3, false);
+        var principal = preparer.CreatePrincipal(authUser);
+        Check(principal.FindFirstValue("examops_user_id") == "7"
+            && principal.FindFirstValue("examops_row_version") == "3"
+            && principal.Identity?.AuthenticationType == "ExamOps.Cookie",
+            "sign-in principal carries ExamOps claims");
+        var persistent = preparer.CreateAuthProperties(true, "/next");
+        Check(persistent.IsPersistent && persistent.ExpiresUtc is not null && persistent.RedirectUri == "/next",
+            "persistent sign-in properties carry expiry and redirect");
+        var session = preparer.CreateAuthProperties(false);
+        Check(!session.IsPersistent && session.ExpiresUtc is null && session.RedirectUri is null,
+            "session sign-in properties carry no expiry or redirect");
+    }
+
+    private void CheckCircuitAuditRequestInfo()
+    {
+        var store = new LastRequestInfoStore();
+        store.Record(42, "192.168.1.20", "self-check-agent");
+        var services = new ServiceCollection();
+        services.AddSingleton<AuthenticationStateProvider>(new StubAuthenticationStateProvider(42));
+        var accessor = new UserPrincipalAccessor(new HttpContextAccessor(), services.BuildServiceProvider(), store);
+        accessor.ResolvePrincipalAsync().GetAwaiter().GetResult();
+        var info = accessor.GetRequestInfo();
+        Check(info.IpAddress == "192.168.1.20" && info.UserAgent == "self-check-agent",
+            "circuit audit request info falls back to last recorded http source");
+    }
+
+    private sealed class StubAuthenticationStateProvider(long userId) : AuthenticationStateProvider
+    {
+        public override Task<AuthenticationState> GetAuthenticationStateAsync()
+            => Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("examops_user_id", userId.ToString()),
+                new Claim(ClaimTypes.NameIdentifier, "circuit-user"),
+                new Claim(ClaimTypes.Name, "电路用户")
+            ], "ExamOps.Circuit"))));
     }
 
     private void CheckCleanup()

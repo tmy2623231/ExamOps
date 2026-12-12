@@ -91,6 +91,7 @@ public sealed class PaperRepository(IUnitOfWork uow)
 
     public async Task<long> CreateDraftAsync(ExamDbContext db, CreatePaperInput input, long actorId, DateTime now)
     {
+        // 由 BLL 事务包裹；两次 SaveChanges 仅为取得自增主键（paper.Id、version.Id），无独立提交。
         var paper = new Paper { Title = input.Title.Trim(), DepartmentId = input.DepartmentId, CreatedBy = actorId, CreatedAt = now };
         db.Papers.Add(paper);
         await db.SaveChangesAsync();
@@ -100,14 +101,20 @@ public sealed class PaperRepository(IUnitOfWork uow)
         await db.SaveChangesAsync();
         paper.CurrentVersionId = version.Id;
         paper.UpdatedAt = now;
-        await db.SaveChangesAsync();
         return version.Id;
     }
+
+    /// <summary>版本状态与所属部门（任务发布前的试卷校验）。</summary>
+    public Task<PaperVersionRef?> GetVersionRefAsync(ExamDbContext db, long versionId)
+        => (from version in db.PaperVersions.AsNoTracking()
+            join item in db.Papers.AsNoTracking() on version.PaperId equals item.Id
+            where version.Id == versionId
+            select new PaperVersionRef(version.Status, item.DepartmentId)).FirstOrDefaultAsync();
 
     public async Task UpdateDraftAsync(ExamDbContext db, Paper paper, PaperVersion version,
         PaperVersionInput input, DateTime now)
     {
-        if (version.Status != "Draft" || paper.Status == "Archived") throw new InvalidOperationException("只有未归档草稿可以修改。");
+        // 草稿/归档状态由 BLL 校验后才能进入（DRAFT_REQUIRED）。
         version.Title = input.Title.Trim();
         version.DurationMinutes = input.DurationMinutes;
         version.RowVersion++;
@@ -119,7 +126,7 @@ public sealed class PaperRepository(IUnitOfWork uow)
 
     public async Task ReplaceSectionsAsync(ExamDbContext db, PaperVersion version, IReadOnlyList<PaperSectionInput> inputs)
     {
-        if (version.Status != "Draft") throw new InvalidOperationException("已发布试卷不可修改。");
+        // 仅草稿可重排小节；状态由 BLL 校验。
         db.PaperQuestions.RemoveRange(db.PaperQuestions.Where(x => x.PaperVersionId == version.Id));
         db.PaperSections.RemoveRange(db.PaperSections.Where(x => x.PaperVersionId == version.Id));
         // 先落删除，避免同一批次中删除旧小节后立即复用其唯一顺序号。
@@ -218,8 +225,7 @@ public sealed class PaperRepository(IUnitOfWork uow)
     public async Task ApplyBlueprintAsync(ExamDbContext db, Paper paper, PaperVersion version, PaperSection section,
         IReadOnlyList<long> questionVersionIds, DateTime now)
     {
-        if (version.Status != "Draft" || section.PaperVersionId != version.Id || section.SelectionMode != "Random")
-            throw new InvalidOperationException("只能对草稿随机小节应用蓝图。");
+        // 仅草稿随机小节可应用蓝图；状态由 BLL 校验。
         db.PaperQuestions.RemoveRange(db.PaperQuestions.Where(x => x.SectionId == section.Id));
         await db.SaveChangesAsync();
         var sort = 0;
@@ -238,7 +244,7 @@ public sealed class PaperRepository(IUnitOfWork uow)
     public async Task AddQuestionAsync(ExamDbContext db, Paper paper, PaperVersion version, PaperSection section,
         long questionVersionId, DateTime now)
     {
-        if (version.Status != "Draft" || section.PaperVersionId != version.Id) throw new InvalidOperationException("只能向草稿试卷添加题目。");
+        // 仅草稿可加题且小节必须属于该版本；由 BLL 校验。
         var next = await db.PaperQuestions.AsNoTracking().Where(x => x.SectionId == section.Id)
             .Select(x => (int?)x.SortOrder).MaxAsync() + 1 ?? 1;
         db.PaperQuestions.Add(new PaperQuestion { PaperVersionId = version.Id, SectionId = section.Id,
@@ -252,7 +258,7 @@ public sealed class PaperRepository(IUnitOfWork uow)
 
     public async Task DeleteQuestionAsync(ExamDbContext db, Paper paper, PaperVersion version, PaperQuestion question, DateTime now)
     {
-        if (version.Status != "Draft" || question.PaperVersionId != version.Id) throw new InvalidOperationException("只能删除草稿试卷题目。");
+        // 仅草稿可删题且题目必须属于该版本；由 BLL 校验。
         db.PaperQuestions.Remove(question);
         version.RowVersion++;
         paper.UpdatedAt = now;
@@ -276,3 +282,5 @@ public sealed class PaperRepository(IUnitOfWork uow)
 
     private static string EscapeLike(string value) => value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }
+
+public sealed record PaperVersionRef(string Status, long DepartmentId);

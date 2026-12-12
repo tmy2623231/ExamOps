@@ -108,6 +108,33 @@ public sealed class ExamTaskRepository
             where assignment.TaskId == taskId && attempt.Status == "InProgress"
             select attempt.Id).AnyAsync();
 
+    /// <summary>指定考务角色的用户被派驻的任务 ID（数据范围 Assigned 用）。</summary>
+    public async Task<IReadOnlyList<long>> GetStaffTaskIdsAsync(ExamDbContext db, long userId, IReadOnlyList<string> staffRoles)
+        => await db.ExamTaskStaffs.AsNoTracking()
+            .Where(x => x.UserId == userId && staffRoles.Contains(x.StaffRole))
+            .Select(x => x.TaskId).Distinct().ToListAsync();
+
+    /// <summary>成绩未发布且发布策略已满足的任务 ID（自动发布扫描候选，判定细节由 BLL 复核）。</summary>
+    public async Task<IReadOnlyList<long>> GetAutoPublishCandidateIdsAsync(ExamDbContext db, int limit)
+        => await db.ExamTasks.AsNoTracking()
+            .Where(x => x.ResultStatus == "Unpublished"
+                && (x.ResultReleasePolicy == "Immediate" || (x.ResultReleasePolicy == "AfterClose" && x.Status == "Closed")))
+            .OrderBy(x => x.Id).Take(limit).Select(x => x.Id).ToListAsync();
+
+    /// <summary>成绩发布页的任务行（按部门/派驻范围过滤由 BLL 决定后传入）。</summary>
+    public async Task<IReadOnlyList<ResultPublicationTaskRow>> GetPublicationRowsAsync(ExamDbContext db,
+        IReadOnlyList<long>? accessibleDepartmentIds, IReadOnlyList<long> assignedTaskIds)
+    {
+        var allowed = accessibleDepartmentIds?.ToArray();
+        return await db.ExamTasks.AsNoTracking()
+            .Where(x => allowed == null || allowed.Contains(x.DepartmentId) || assignedTaskIds.Contains(x.Id))
+            .OrderBy(x => x.Id)
+            .Select(x => new ResultPublicationTaskRow(x.Id, x.Title, x.DepartmentId,
+                x.Status, x.ResultStatus, x.ScorePolicy, x.ResultReleasePolicy, x.RowVersion, x.ResultReleaseId,
+                x.ResultPublishedAt, x.ResultWithdrawnAt, x.ResultWithdrawReason))
+            .ToListAsync();
+    }
+
     private static string EscapeLike(string value)
         => value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }

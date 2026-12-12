@@ -21,13 +21,10 @@
 
 ## 界面预览
 
-| 登录页（考场免登录提示） | 运营看板 · 浅色主题 |
-| :---: | :---: |
-| <img src="wwwroot/img/screenshots/login.png" alt="登录页" width="100%" /> | <img src="wwwroot/img/screenshots/dashboard-light.png" alt="运营看板浅色" width="100%" /> |
+界面截图不入库（证据不进源码目录），外部证据包与本文各轮验证报告存放于部署机本地目录，示例：
 
-| 运营看板 · 深色主题 | 移动端（375px 零溢出） |
-| :---: | :---: |
-| <img src="wwwroot/img/screenshots/dashboard-dark.png" alt="运营看板深色" width="100%" /> | <img src="wwwroot/img/screenshots/mobile-375.png" alt="移动端 375px" width="240" /> |
+- 浅色/深色主题运行截图、375px 移动端零溢出截图：`%TEMP%\examops_r5_t4\`（每轮验证任务自动产出，随验证报告归档）
+- 各轮 L2b 真机验证报告（含截图清单）：`%TEMP%\examops_r5_t4_report.md` 及同目录前轮报告
 
 浅色暖白侧栏与深色碳素墨黑侧栏随昼夜主题联动，全站高对比「饱和黄 · 碳素墨黑 · 荧光橙」配色；375px 视口严格零横向溢出，底部 Tab 导航直达核心页面。
 

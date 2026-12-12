@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ExamOps.BLL;
 
 public sealed class DataScopeService(ICurrentUser currentUser, DepartmentRepository departments,
-    IUnitOfWork uow)
+    ExamTaskRepository tasks, IUnitOfWork uow)
 {
     public async Task<Result> EnsureDepartmentAccessAsync(long departmentId, string permission)
     {
@@ -59,9 +59,7 @@ public sealed class DataScopeService(ICurrentUser currentUser, DepartmentReposit
             .Where(x => x.ScopeType == "Assigned" && x.Permissions.Contains(permission, StringComparer.Ordinal))
             .Select(x => x.Code).Distinct(StringComparer.Ordinal).ToArray();
         if (staffRoles.Length == 0 || currentUser.Id is not { } userId) return [];
-        return await uow.Db.ExamTaskStaffs.AsNoTracking()
-            .Where(x => x.UserId == userId && staffRoles.Contains(x.StaffRole))
-            .Select(x => x.TaskId).Distinct().ToListAsync();
+        return await tasks.GetStaffTaskIdsAsync(uow.Db, userId, staffRoles);
     }
 
     public async Task<bool> CanAccessTaskAsync(long taskId, long departmentId, string permission)

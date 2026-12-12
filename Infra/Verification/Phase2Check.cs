@@ -85,7 +85,7 @@ public sealed class Phase2Check(
             };
             var reader = new ScopeCheckUser(readerRoles, admin.Id, "shared-reader");
             var readerQuestions = new QuestionService(uow, services.GetRequiredService<QuestionRepository>(), departments,
-                new DataScopeService(reader, departments, uow), audit, reader, clock);
+                new DataScopeService(reader, departments, new ExamTaskRepository(), uow), audit, reader, clock);
             Check(await readerQuestions.GetBankAsync(bankId) is not null
                 && (await readerQuestions.GetBanksAsync()).Any(x => x.Id == bankId),
                 "shared bank is readable from an authorized child department");
@@ -100,7 +100,7 @@ public sealed class Phase2Check(
                 "shared-bank read access does not grant parent-department write access");
             var deniedUser = new ScopeCheckUser([], admin.Id, "denied");
             var deniedQuestions = new QuestionService(uow, services.GetRequiredService<QuestionRepository>(), departments,
-                new DataScopeService(deniedUser, departments, uow), audit, deniedUser, clock);
+                new DataScopeService(deniedUser, departments, new ExamTaskRepository(), uow), audit, deniedUser, clock);
             var denied = false;
             try { await deniedQuestions.GetBanksAsync(); }
             catch (UnauthorizedAccessException) { denied = true; }

@@ -14,6 +14,7 @@ namespace ExamOps.BLL;
 public sealed class ResultReleaseService(
     IUnitOfWork uow,
     ExamTaskRepository tasks,
+    ReportRepository reports,
     AuditRepository audit,
     OutboxRepository outbox,
     ExamIdempotencyService idempotency,
@@ -138,9 +139,7 @@ public sealed class ResultReleaseService(
 
     public async Task<int> TryAutoPublishDueAsync()
     {
-        var taskIds = await uow.Db.ExamTasks.AsNoTracking().Where(x => x.ResultStatus == "Unpublished"
-            && (x.ResultReleasePolicy == "Immediate" || (x.ResultReleasePolicy == "AfterClose" && x.Status == "Closed")))
-            .OrderBy(x => x.Id).Take(100).Select(x => x.Id).ToListAsync();
+        var taskIds = await tasks.GetAutoPublishCandidateIdsAsync(uow.Db, 100);
         foreach (var taskId in taskIds)
             if (await TryAutoPublishAsync(taskId) is not null) return 1;
         return 0;
@@ -153,24 +152,7 @@ public sealed class ResultReleaseService(
             throw new InvalidOperationException("PERMISSION_DENIED");
         var departments = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamResultPublish);
         var assigned = await scope.GetAssignedTaskIdsAsync(Permissions.ExamResultPublish);
-        var query = uow.Db.ExamTasks.AsNoTracking()
-            .Where(x => departments == null || departments.Contains(x.DepartmentId) || assigned.Contains(x.Id))
-            .OrderBy(x => x.Id);
-        return await query.Select(x => new ResultPublicationTaskRow(x.Id, x.Title, x.DepartmentId,
-            x.Status, x.ResultStatus, x.ScorePolicy, x.ResultReleasePolicy, x.RowVersion, x.ResultReleaseId,
-            x.ResultPublishedAt, x.ResultWithdrawnAt, x.ResultWithdrawReason)).ToListAsync();
-    }
-
-    public async Task<ResultReleaseItem?> GetPublishedItemAsync(long assignmentId, long userId)
-    {
-        var taskId = await uow.Db.ExamAssignments.AsNoTracking().Where(x => x.Id == assignmentId && x.UserId == userId)
-            .Select(x => (long?)x.TaskId).FirstOrDefaultAsync();
-        if (taskId is null) return null;
-        var published = await uow.Db.ExamTasks.AsNoTracking().AnyAsync(x => x.Id == taskId && x.ResultStatus == "Published");
-        if (!published) return null;
-        return await uow.Db.ResultReleaseItems.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.ReleaseId == uow.Db.ExamTasks.Where(t => t.Id == taskId).Select(t => t.ResultReleaseId).FirstOrDefault()
-            && x.AssignmentId == assignmentId && x.UserId == userId);
+        return await tasks.GetPublicationRowsAsync(uow.Db, departments, assigned);
     }
 
     public async Task<IReadOnlyList<ResultReleaseHistoryRow>> GetHistoryAsync(long taskId)
@@ -181,17 +163,7 @@ public sealed class ResultReleaseService(
         var task = await tasks.GetNoTrackingAsync(uow.Db, taskId);
         if (task is null || !await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, Permissions.ExamResultPublish))
             throw new InvalidOperationException("NOT_FOUND");
-        return await (from release in uow.Db.ResultReleases.AsNoTracking()
-                      join user in uow.Db.Users.AsNoTracking() on release.PublishedBy equals user.Id into users
-                      from user in users.DefaultIfEmpty()
-                      where release.TaskId == taskId
-                      orderby release.ReleaseNo descending
-                      select new ResultReleaseHistoryRow(release.Id, release.ReleaseNo, release.ScorePolicy,
-                          release.ResultReleasePolicy, release.PayloadSha256, release.PublishedAt, release.PublishedBy,
-                          user.DisplayName,
-                          uow.Db.ResultReleaseItems.Count(x => x.ReleaseId == release.Id),
-                          uow.Db.ResultReleaseItems.Count(x => x.ReleaseId == release.Id && x.FinalScore != null)))
-            .ToListAsync();
+        return await reports.GetHistoryAsync(uow.Db, taskId);
     }
 
     private async Task<PublishResultOutput> PublishCoreAsync(ExamDbContext db, ExamTask task, long? actorId,

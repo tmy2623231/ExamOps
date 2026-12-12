@@ -43,3 +43,38 @@ jobs:
 
       - name: Import parser check
         run: dotnet run --no-build --configuration Release --project ExamOps.csproj -- --import-parser-check
+
+  sql-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: examops_ci
+          POSTGRES_USER: examops_ci
+          POSTGRES_PASSWORD: examops_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U examops_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: examops_ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Apply schema, seed and security
+        run: |
+          for f in sql/schema.sql sql/seed.sql sql/security.sql; do
+            psql -h 127.0.0.1 -p 5432 -U examops_ci -d examops_ci -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Run smoke test (rolled back)
+        run: psql -h 127.0.0.1 -p 5432 -U examops_ci -d examops_ci -v ON_ERROR_STOP=1 -f sql/smoke_test.sql

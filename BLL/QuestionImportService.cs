@@ -60,8 +60,7 @@ public sealed class QuestionImportService(
                 return Result<QuestionImportPreview>.Ok(replay);
             }
 
-            var existingCodes = await uow.Db.Questions.AsNoTracking().Where(x => x.BankId == bankId && x.ExternalCode != null)
-                .Select(x => x.ExternalCode!).ToListAsync();
+            var existingCodes = await questions.GetExistingExternalCodesAsync(uow.Db, bankId);
             var codeSet = existingCodes.ToHashSet(StringComparer.Ordinal);
             var now = clock.UtcNow;
             var rows = new List<ImportRow>();

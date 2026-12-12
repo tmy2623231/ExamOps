@@ -118,7 +118,7 @@ public sealed class Phase3Check(IServiceScopeFactory scopeFactory, IHttpContextA
                 var deniedUser = new ScopeCheckUser([new(RoleCodes.QuestionManager, child.Id, "Department",
                     [Permissions.PaperCreate, Permissions.PaperUpdate, Permissions.PaperRead])], admin.Id, "scope-denied");
                 var deniedPapers = new PaperService(uow, services.GetRequiredService<PaperRepository>(), services.GetRequiredService<QuestionRepository>(),
-                    new DataScopeService(deniedUser, services.GetRequiredService<DepartmentRepository>(), uow), services.GetRequiredService<AuditRepository>(), deniedUser, clock);
+                    new DataScopeService(deniedUser, services.GetRequiredService<DepartmentRepository>(), new ExamTaskRepository(), uow), services.GetRequiredService<AuditRepository>(), deniedUser, clock);
                 var denied = await deniedPapers.CreateAsync(createInput with { Title = $"越权试卷-{suffix}" });
                 Check(!denied.IsSuccess && denied.Code == "OUT_OF_SCOPE", "paper department scope denies parent-department write");
                 var archived = await papers.ArchiveAsync(paperId, detail.RowVersion);

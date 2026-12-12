@@ -11,6 +11,46 @@ public sealed class ReportRepository
     public Task<ExamTask?> GetTaskAsync(ExamDbContext db, long taskId)
         => db.ExamTasks.AsNoTracking().SingleOrDefaultAsync(x => x.Id == taskId);
 
+    public async Task<IReadOnlyList<ReportTaskOption>> GetTaskOptionsAsync(ExamDbContext db, IReadOnlyList<long> taskIds)
+        => await db.ExamTasks.AsNoTracking().Where(x => taskIds.Contains(x.Id)).OrderBy(x => x.Id)
+            .Select(x => new ReportTaskOption(x.Id, x.Title, x.ResultStatus)).ToListAsync();
+
+    public async Task<IReadOnlyList<long>> GetTaskIdsAsync(ExamDbContext db,
+        IReadOnlyList<long>? accessibleDepartmentIds, IReadOnlyList<long> assignedTaskIds)
+    {
+        var allowed = accessibleDepartmentIds?.ToArray();
+        return await db.ExamTasks.AsNoTracking()
+            .Where(x => allowed == null || allowed.Contains(x.DepartmentId) || assignedTaskIds.Contains(x.Id))
+            .OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+    }
+
+    public Task<ReportExport?> GetExportAsync(ExamDbContext db, long exportId)
+        => db.ReportExports.AsNoTracking().SingleOrDefaultAsync(x => x.Id == exportId);
+
+    public Task<int?> GetReleaseNoAsync(ExamDbContext db, long releaseId)
+        => db.ResultReleases.AsNoTracking().Where(x => x.Id == releaseId)
+            .Select(x => (int?)x.ReleaseNo).FirstOrDefaultAsync();
+
+    /// <summary>考生当前已发布成绩的明细行；发布指针经 任务→安排 链路解析。</summary>
+    public Task<ResultReleaseItem?> GetPublishedItemAsync(ExamDbContext db, long assignmentId, long userId)
+        => db.ResultReleaseItems.AsNoTracking().FirstOrDefaultAsync(x =>
+            x.ReleaseId == db.ExamTasks.Where(t => t.Id == db.ExamAssignments.Where(a => a.Id == assignmentId && a.UserId == userId)
+                .Select(a => a.TaskId).FirstOrDefault()).Select(t => t.ResultReleaseId).FirstOrDefault()
+            && x.AssignmentId == assignmentId && x.UserId == userId);
+
+    public async Task<IReadOnlyList<ResultReleaseHistoryRow>> GetHistoryAsync(ExamDbContext db, long taskId)
+        => await (from release in db.ResultReleases.AsNoTracking()
+                  join user in db.Users.AsNoTracking() on release.PublishedBy equals user.Id into users
+                  from user in users.DefaultIfEmpty()
+                  where release.TaskId == taskId
+                  orderby release.ReleaseNo descending
+                  select new ResultReleaseHistoryRow(release.Id, release.ReleaseNo, release.ScorePolicy,
+                      release.ResultReleasePolicy, release.PayloadSha256, release.PublishedAt, release.PublishedBy,
+                      user.DisplayName,
+                      db.ResultReleaseItems.Count(x => x.ReleaseId == release.Id),
+                      db.ResultReleaseItems.Count(x => x.ReleaseId == release.Id && x.FinalScore != null)))
+            .ToListAsync();
+
     public async Task<SummaryCounts> GetSummaryCountsAsync(ExamDbContext db, long taskId)
     {
         var assignedCount = await db.ExamAssignments.AsNoTracking().CountAsync(x => x.TaskId == taskId && x.RevokedAt == null);

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using ExamOps.Api;
 using ExamOps.BLL;
 using ExamOps.Components;
 using ExamOps.Infra;
@@ -61,6 +63,30 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     }
 });
 builder.Services.AddInfrastructure(builder);
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "请求无效",
+            Detail = "请求参数无效",
+            Instance = context.HttpContext.Request.Path.Value,
+            Extensions =
+            {
+                ["code"] = "VALIDATION_ERROR",
+                ["traceId"] = context.HttpContext.Items[ApiConstants.RequestIdItemKey] as string
+                    ?? Activity.Current?.Id ?? string.Empty
+            }
+        };
+        return new ObjectResult(problem)
+        {
+            StatusCode = StatusCodes.Status400BadRequest,
+            ContentTypes = { "application/problem+json" }
+        };
+    };
+});
 var app = builder.Build();
 
 if (args.Contains("--import-parser-check"))
@@ -142,8 +168,45 @@ if (args.Contains("--init-admin-if-empty"))
 }
 
 app.UseForwardedHeaders();
+app.Use((context, next) =>
+{
+    var requestId = context.Request.Headers[ApiConstants.RequestIdHeader].ToString().Trim();
+    if (requestId.Length is 0 or > 128 || requestId.Any(char.IsControl))
+        requestId = context.TraceIdentifier;
+    context.Items[ApiConstants.RequestIdItemKey] = requestId;
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers[ApiConstants.RequestIdHeader] = requestId;
+        return Task.CompletedTask;
+    });
+    return next();
+});
 if (!app.Environment.IsDevelopment())
 {
+    app.Use(async (context, next) =>
+    {
+        try
+        {
+            await next();
+        }
+        catch (Exception ex) when (context.Request.Path.StartsWithSegments("/api"))
+        {
+            app.Logger.LogError(ex, "API 未处理异常 {Method} {Path}", context.Request.Method, context.Request.Path);
+            if (context.Response.HasStarted) return;
+            var traceId = context.Items[ApiConstants.RequestIdItemKey] as string ?? context.TraceIdentifier;
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.Headers[ApiConstants.RequestIdHeader] = traceId;
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status500InternalServerError,
+                Title = "服务端错误",
+                Detail = "请求处理失败，请稍后重试。",
+                Instance = context.Request.Path.Value,
+                Extensions = { ["code"] = "INTERNAL_ERROR", ["traceId"] = traceId }
+            };
+            await context.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
+        }
+    });
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }

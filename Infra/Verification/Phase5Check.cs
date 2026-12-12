@@ -482,7 +482,7 @@ public sealed class Phase5Check(
         var outbox = new OutboxRepository();
         return new(uow, new ExamReviewRepository(), new AttemptRepository(clock),
             new ExamTaskRepository(), audit, outbox, new ExamIdempotencyService(user, audit),
-            new DataScopeService(user, new DepartmentRepository(uow), uow), user, clock);
+            new DataScopeService(user, new DepartmentRepository(uow), new ExamTaskRepository(), uow), user, clock);
     }
 
     private ExamAttemptService BuildAttemptService(IServiceProvider provider, IUnitOfWork uow, ICurrentUser user,
@@ -490,8 +490,8 @@ public sealed class Phase5Check(
     {
         var audit = new AuditRepository();
         return new(uow, new AttemptRepository(clock), new AssignmentRepository(clock),
-            new ExamTaskRepository(), audit, new OutboxRepository(), new ExamIdempotencyService(user, audit),
-            new DataScopeService(user, new DepartmentRepository(uow), uow), user, clock, results,
+            new ExamTaskRepository(), new ReportRepository(), audit, new OutboxRepository(), new ExamIdempotencyService(user, audit),
+            new DataScopeService(user, new DepartmentRepository(uow), new ExamTaskRepository(), uow), user, clock, results,
             NullLogger<ExamAttemptService>.Instance);
     }
 
@@ -500,7 +500,7 @@ public sealed class Phase5Check(
     {
         var audit = new AuditRepository();
         return new(uow, new ReportRepository(), audit, new OutboxRepository(), new ExamIdempotencyService(user, audit),
-            new DataScopeService(user, new DepartmentRepository(uow), uow), user, clock, storage,
+            new DataScopeService(user, new DepartmentRepository(uow), new ExamTaskRepository(), uow), user, clock, storage,
             exportRetention ?? TimeSpan.FromHours(24), NullLogger<ReportService>.Instance);
     }
 
@@ -597,8 +597,8 @@ public sealed class Phase5Check(
     private ResultReleaseService BuildResultService(IUnitOfWork uow, ICurrentUser user)
     {
         var audit = new AuditRepository();
-        return new(uow, new ExamTaskRepository(), audit, new OutboxRepository(), new ExamIdempotencyService(user, audit),
-            new DataScopeService(user, new DepartmentRepository(uow), uow), user, clock,
+        return new(uow, new ExamTaskRepository(), new ReportRepository(), audit, new OutboxRepository(), new ExamIdempotencyService(user, audit),
+            new DataScopeService(user, new DepartmentRepository(uow), new ExamTaskRepository(), uow), user, clock,
             NullLogger<ResultReleaseService>.Instance);
     }
 

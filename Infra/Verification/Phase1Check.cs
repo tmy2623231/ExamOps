@@ -69,7 +69,7 @@ public sealed class Phase1Check(
                     new RoleAssignmentData(RoleCodes.Auditor, null, "All", [Permissions.AuditRead]),
                     new RoleAssignmentData(RoleCodes.DeptAdmin, department.Id, "Department", [Permissions.UserRead])
                 ]);
-                var dataScope = new DataScopeService(scopedCheckUser, departments, uow);
+                var dataScope = new DataScopeService(scopedCheckUser, departments, new ExamTaskRepository(), uow);
                 var userReadScope = await dataScope.GetAccessibleDepartmentIdsAsync(Permissions.UserRead);
                 Check(!dataScope.HasGlobalAccess(Permissions.UserRead)
                     && userReadScope is not null

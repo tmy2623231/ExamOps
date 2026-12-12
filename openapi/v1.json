@@ -1,0 +1,960 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ExamOps API v1",
+    "version": "1.0.0",
+    "description": "ExamOps 考试运营后台对外 API。契约要点（wiki 30-design/03-api.md）：\n- 版本化路径 /api/v1；无资源语义的状态转换动作使用 `:verb` 形式（如 POST /api/v1/exam-tasks/{taskId}:publish）。\n- 错误体统一 RFC 9457 application/problem+json，扩展字段 code（{DOMAIN}_{REASON}）与 traceId。\n- 列表响应统一 { items, page, pageSize, total }，page 从 1 起，pageSize 默认 20、上限 100。\n- 写操作经 Idempotency-Key 头幂等：同 key 重放返回首次结果并回传响应头 X-Idempotent-Replayed: true；同一幂等键用于不同请求体返回 409 IDEMPOTENCY_CONFLICT。\n- 每个请求生成/透传 X-Request-Id（无则生成），响应回传同值，错误体 traceId 与之一致。\n- 模板下载保留 /api 旧路径 GET 别名（deprecated）。\n- 429 限流响应随重试头 Retry-After 一并返回（限流策略配置由 Infra 层提供）。\n- 契约与实现同批变更：代码变更与 openapi/v1.json 同批提交。"
+  },
+  "servers": [{ "url": "/" }],
+  "tags": [
+    { "name": "exam-tasks", "description": "考试任务" },
+    { "name": "assignments", "description": "考试安排" },
+    { "name": "attempts", "description": "答题与答卷" },
+    { "name": "reviews", "description": "复核与调分" },
+    { "name": "results", "description": "成绩发布" },
+    { "name": "reports", "description": "统计报表与导出" },
+    { "name": "papers", "description": "试卷" },
+    { "name": "question-imports", "description": "题目导入" },
+    { "name": "user-imports", "description": "员工导入" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ExamOps.Auth",
+        "description": "浏览器 Cookie 会话（认证方案 CookieAuthenticationDefaults）。"
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "非浏览器客户端的 Bearer 令牌（落地由 Infra 层 T3b 提供，见报告）。"
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string", "maxLength": 128 },
+        "description": "幂等键；含空白或超过 128 字符返回 400 IDEMPOTENCY_KEY_INVALID。"
+      },
+      "IdempotencyKeyOptional": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string", "maxLength": 128 },
+        "description": "幂等键（可选）。"
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "PageSize": {
+        "name": "pageSize",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 },
+        "description": "上限 100，超出按上限处理并在响应回显实际值。"
+      },
+      "TaskId": {
+        "name": "taskId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "integer", "format": "int64" }
+      },
+      "AttemptId": {
+        "name": "attemptId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "integer", "format": "int64" }
+      },
+      "PaperId": {
+        "name": "paperId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "integer", "format": "int64" }
+      }
+    },
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "description": "RFC 9457 problem+json；扩展字段 code / traceId。",
+        "properties": {
+          "type": { "type": "string", "format": "uri-reference" },
+          "title": { "type": "string", "example": "状态冲突" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string", "example": "只能下发已发布任务" },
+          "instance": { "type": "string", "format": "uri-reference" },
+          "code": { "type": "string", "example": "EXAM_TASK_NOT_PUBLISHED" },
+          "traceId": { "type": "string", "example": "0af7651916cd43dd" }
+        }
+      },
+      "PageMeta": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array", "items": {} },
+          "page": { "type": "integer", "example": 1 },
+          "pageSize": { "type": "integer", "example": 20 },
+          "total": { "type": "integer", "example": 137 }
+        },
+        "required": ["items", "page", "pageSize", "total"]
+      },
+      "SuccessResult": {
+        "type": "object",
+        "properties": { "success": { "type": "boolean", "const": true } }
+      },
+      "PaperMutationResult": {
+        "type": "object",
+        "properties": {
+          "paperId": { "type": "integer", "format": "int64" },
+          "versionId": { "type": "integer", "format": "int64" }
+        }
+      },
+      "CreatePaperInput": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "departmentId": { "type": "integer", "format": "int64" },
+          "durationMinutes": { "type": "integer" }
+        },
+        "required": ["title", "departmentId", "durationMinutes"]
+      },
+      "PaperSectionInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "title": { "type": "string" },
+          "sortOrder": { "type": "integer" },
+          "selectionMode": { "type": "string", "enum": ["Fixed", "Random"] },
+          "pickCount": { "type": "integer", "nullable": true },
+          "scorePerQuestion": { "type": "number" },
+          "bankId": { "type": "integer", "format": "int64", "nullable": true },
+          "categoryId": { "type": "integer", "format": "int64", "nullable": true },
+          "questionType": { "type": "string", "nullable": true },
+          "difficulty": { "type": "string", "nullable": true },
+          "questionVersionIds": { "type": "array", "items": { "type": "integer", "format": "int64" } }
+        }
+      },
+      "PaperSectionReplaceApiInput": {
+        "type": "object",
+        "description": "PUT /papers/{paperId}/sections：versionId 置于请求体（原三层路径 papers/{paperId}/versions/{versionId}/sections 压缩为两层）。",
+        "required": ["versionId", "rowVersion", "versionRowVersion", "sections"],
+        "properties": {
+          "versionId": { "type": "integer", "format": "int64" },
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "versionRowVersion": { "type": "integer", "format": "int64" },
+          "sections": { "type": "array", "items": { "$ref": "#/components/schemas/PaperSectionInput" } }
+        }
+      },
+      "PaperAddQuestionApiInput": {
+        "type": "object",
+        "description": "POST /papers/{paperId}/questions：versionId 置于请求体。",
+        "required": ["versionId", "sectionId", "questionVersionId", "rowVersion", "versionRowVersion"],
+        "properties": {
+          "versionId": { "type": "integer", "format": "int64" },
+          "sectionId": { "type": "integer", "format": "int64" },
+          "questionVersionId": { "type": "integer", "format": "int64" },
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "versionRowVersion": { "type": "integer", "format": "int64" }
+        }
+      },
+      "PaperDeleteQuestionApiInput": {
+        "type": "object",
+        "description": "DELETE /papers/{paperId}/questions/{paperQuestionId}：并发控制字段置于请求体（沿用既有 DELETE 带体约定）。",
+        "required": ["versionId", "rowVersion", "versionRowVersion"],
+        "properties": {
+          "versionId": { "type": "integer", "format": "int64" },
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "versionRowVersion": { "type": "integer", "format": "int64" }
+        }
+      },
+      "PaperPublishApiInput": {
+        "type": "object",
+        "required": ["versionId", "rowVersion", "versionRowVersion"],
+        "properties": {
+          "versionId": { "type": "integer", "format": "int64" },
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "versionRowVersion": { "type": "integer", "format": "int64" }
+        }
+      },
+      "PaperActionInput": {
+        "type": "object",
+        "required": ["rowVersion"],
+        "properties": { "rowVersion": { "type": "integer", "format": "int64" } }
+      },
+      "PaperUpdateApiInput": {
+        "type": "object",
+        "required": ["rowVersion", "versionRowVersion", "title", "durationMinutes", "sections"],
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "versionRowVersion": { "type": "integer", "format": "int64" },
+          "title": { "type": "string" },
+          "durationMinutes": { "type": "integer" },
+          "sections": { "type": "array", "items": { "$ref": "#/components/schemas/PaperSectionInput" } }
+        }
+      },
+      "AssignmentTargetInput": {
+        "type": "object",
+        "properties": {
+          "userIds": { "type": "array", "items": { "type": "integer", "format": "int64" } },
+          "departmentIds": { "type": "array", "items": { "type": "integer", "format": "int64" } },
+          "includeDescendants": { "type": "boolean" },
+          "reissueRevoked": { "type": "boolean" },
+          "inheritAttempts": { "type": "boolean" }
+        }
+      },
+      "AssignExamInput": {
+        "type": "object",
+        "properties": {
+          "target": { "$ref": "#/components/schemas/AssignmentTargetInput" },
+          "taskRowVersion": { "type": "integer", "format": "int64" }
+        }
+      },
+      "RevokeAssignmentInput": {
+        "type": "object",
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "reason": { "type": "string" },
+          "inProgressPolicy": { "type": "string" }
+        }
+      },
+      "GrantRetakeInput": {
+        "type": "object",
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "extraAttempts": { "type": "integer" },
+          "reason": { "type": "string" },
+          "expiresAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "RetryBatchApiInput": {
+        "type": "object",
+        "required": ["rowVersion"],
+        "properties": { "rowVersion": { "type": "integer", "format": "int64" } }
+      },
+      "StartExamInput": { "type": "object", "properties": {} },
+      "SaveAnswerInput": {
+        "type": "object",
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "answerJson": { "type": "string" }
+        }
+      },
+      "SaveAnswersInput": {
+        "type": "object",
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "questionVersionId": { "type": "integer", "format": "int64" },
+                "answerJson": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "SubmitAttemptInput": {
+        "type": "object",
+        "properties": { "rowVersion": { "type": "integer", "format": "int64" } }
+      },
+      "VoidAttemptInput": {
+        "type": "object",
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "reason": { "type": "string" }
+        }
+      },
+      "ReviewEventInput": {
+        "type": "object",
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "reviewType": { "type": "string" },
+          "comment": { "type": "string" }
+        }
+      },
+      "AdjustScoreInput": {
+        "type": "object",
+        "properties": {
+          "rowVersion": { "type": "integer", "format": "int64" },
+          "newScore": { "type": "number" },
+          "reason": { "type": "string" }
+        }
+      },
+      "PublishResultInput": {
+        "type": "object",
+        "properties": { "rowVersion": { "type": "integer", "format": "int64" } }
+      },
+      "WithdrawResultInput": {
+        "type": "object",
+        "properties": { "rowVersion": { "type": "integer", "format": "int64" } }
+      },
+      "ExportReportInput": {
+        "type": "object",
+        "properties": { "format": { "type": "string", "enum": ["CSV", "XLSX"] } }
+      },
+      "ImportConfirmInput": {
+        "type": "object",
+        "properties": {
+          "batchToken": { "type": "string" },
+          "mode": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "Problem400": {
+        "description": "请求无效（参数校验、幂等键缺失/无效等）",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
+      },
+      "Problem401": {
+        "description": "未认证",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" }, "example": { "status": 401, "title": "未认证", "code": "UNAUTHENTICATED" } } }
+      },
+      "Problem403": {
+        "description": "已认证但权限不足（code=PERMISSION_DENIED）",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
+      },
+      "Problem404": {
+        "description": "资源不存在或无权访问",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
+      },
+      "Problem409": {
+        "description": "状态/并发/幂等冲突（CONCURRENCY_CONFLICT、INVALID_STATE、IDEMPOTENCY_CONFLICT 等）",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
+      },
+      "Problem413": {
+        "description": "请求体过大（EXPORT_TOO_LARGE）",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
+      },
+      "Problem429": {
+        "description": "限流（含 Retry-After 响应头）",
+        "headers": { "Retry-After": { "schema": { "type": "integer" }, "description": "建议重试秒数" } },
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
+      }
+    }
+  },
+  "security": [{ "cookieAuth": [] }],
+  "paths": {
+    "/api/v1/exam-tasks": {
+      "get": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_list", "summary": "分页查询考试任务",
+        "parameters": [
+          { "name": "keyword", "in": "query", "schema": { "type": "string" } },
+          { "name": "departmentId", "in": "query", "schema": { "type": "integer", "format": "int64" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": {
+          "200": { "description": "分页 ExamTaskRow 列表（items/page/pageSize/total）" },
+          "401": { "$ref": "#/components/responses/Problem401" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" }
+        }
+      },
+      "post": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_create", "summary": "创建考试任务（草稿）",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": {
+          "200": { "description": "ExamTaskMutationResult（paperId/versionId 语义为任务/草稿标识）" },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "401": { "$ref": "#/components/responses/Problem401" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "409": { "$ref": "#/components/responses/Problem409" }
+        }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}": {
+      "get": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_detail", "summary": "考试任务详情",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": {
+          "200": { "description": "ExamTaskDetail" },
+          "401": { "$ref": "#/components/responses/Problem401" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" }
+        }
+      },
+      "put": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_updateDraft", "summary": "更新草稿任务",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": {
+          "200": { "$ref": "#/components/schemas/SuccessResult" },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" },
+          "409": { "$ref": "#/components/responses/Problem409" }
+        }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}:publish": {
+      "post": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_publish", "summary": "发布任务（状态转换）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "rowVersion": { "type": "integer", "format": "int64" } }, "required": ["rowVersion"] } } } },
+        "responses": {
+          "200": { "$ref": "#/components/schemas/SuccessResult" },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" },
+          "409": { "$ref": "#/components/responses/Problem409" }
+        }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}:close": {
+      "post": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_close", "summary": "关闭任务（状态转换）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "rowVersion": { "type": "integer", "format": "int64" } }, "required": ["rowVersion"] } } } },
+        "responses": {
+          "200": { "$ref": "#/components/schemas/SuccessResult" },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" },
+          "409": { "$ref": "#/components/responses/Problem409" }
+        }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}:reopen": {
+      "post": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_reopen", "summary": "重开任务（状态转换）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "rowVersion": { "type": "integer", "format": "int64" } }, "required": ["rowVersion"] } } } },
+        "responses": {
+          "200": { "$ref": "#/components/schemas/SuccessResult" },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" },
+          "409": { "$ref": "#/components/responses/Problem409" }
+        }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}:revoke": {
+      "post": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_revoke", "summary": "撤回任务（状态转换）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": {
+          "200": { "$ref": "#/components/schemas/SuccessResult" },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" },
+          "409": { "$ref": "#/components/responses/Problem409" }
+        }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}:archive": {
+      "post": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_archive", "summary": "归档任务（状态转换）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "rowVersion": { "type": "integer", "format": "int64" } }, "required": ["rowVersion"] } } } },
+        "responses": {
+          "200": { "$ref": "#/components/schemas/SuccessResult" },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "$ref": "#/components/responses/Problem404" },
+          "409": { "$ref": "#/components/responses/Problem409" }
+        }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}/staff": {
+      "get": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_staffList", "summary": "任务工作人员列表",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": { "200": { "description": "ExamTaskStaffRow 列表" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      },
+      "post": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_addStaff", "summary": "添加工作人员",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}/staff/{staffId}": {
+      "delete": {
+        "tags": ["exam-tasks"], "operationId": "examTasks_removeStaff", "summary": "移除工作人员",
+        "parameters": [
+          { "$ref": "#/components/parameters/TaskId" },
+          { "name": "staffId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}/assignment-previews": {
+      "post": {
+        "tags": ["assignments"], "operationId": "assignments_preview", "summary": "预览下发目标（只读，不落库）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AssignmentTargetInput" } } } },
+        "responses": { "200": { "description": "AssignmentPreview" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}/assignments": {
+      "post": {
+        "tags": ["assignments"], "operationId": "assignments_create", "summary": "下发考试安排（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AssignExamInput" } } } },
+        "responses": { "200": { "description": "AssignmentMutationResult(batchId, taskId)" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      },
+      "get": {
+        "tags": ["assignments"], "operationId": "assignments_list", "summary": "分页查询任务下的考试安排",
+        "parameters": [
+          { "$ref": "#/components/parameters/TaskId" },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "keyword", "in": "query", "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": { "200": { "description": "分页 ExamAssignmentRow" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/exam-assignments/{assignmentId}": {
+      "get": {
+        "tags": ["assignments"], "operationId": "assignments_detail", "summary": "考试安排详情",
+        "parameters": [{ "name": "assignmentId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "responses": { "200": { "description": "ExamAssignmentRow" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/exam-assignments/{assignmentId}:revoke": {
+      "post": {
+        "tags": ["assignments"], "operationId": "assignments_revoke", "summary": "撤回考试安排（状态转换，幂等）",
+        "parameters": [{ "name": "assignmentId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RevokeAssignmentInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/exam-assignments/{assignmentId}:grant-retake": {
+      "post": {
+        "tags": ["assignments"], "operationId": "assignments_grantRetake", "summary": "授予补考机会（幂等）",
+        "parameters": [{ "name": "assignmentId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GrantRetakeInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/assignment-batches/{batchId}": {
+      "get": {
+        "tags": ["assignments"], "operationId": "assignmentBatches_detail", "summary": "下发批次详情",
+        "parameters": [
+          { "name": "batchId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": { "200": { "description": "AssignmentBatchDetail（含 Rows 分页）" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/assignment-batches/{batchId}/rows": {
+      "get": {
+        "tags": ["assignments"], "operationId": "assignmentBatches_rows", "summary": "下发批次明细行（分页）",
+        "parameters": [
+          { "name": "batchId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": { "200": { "description": "分页 AssignmentBatchRowDto" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/assignment-batches/{batchId}:retry": {
+      "post": {
+        "tags": ["assignments"], "operationId": "assignmentBatches_retry", "summary": "重试失败批次（幂等）",
+        "parameters": [{ "name": "batchId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RetryBatchApiInput" } } } },
+        "responses": { "200": { "description": "AssignmentMutationResult(batchId, taskId)" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/my/exams": {
+      "get": {
+        "tags": ["attempts"], "operationId": "myExams_list", "summary": "我的考试列表（分页）",
+        "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }],
+        "responses": { "200": { "description": "分页 MyExamRow" }, "401": { "$ref": "#/components/responses/Problem401" } }
+      }
+    },
+    "/api/v1/my/exams/{assignmentId}:start": {
+      "post": {
+        "tags": ["attempts"], "operationId": "attempts_start", "summary": "开始答题（创建答卷，幂等）",
+        "parameters": [{ "name": "assignmentId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartExamInput" } } } },
+        "responses": { "200": { "description": "StartAttemptResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "401": { "$ref": "#/components/responses/Problem401" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}": {
+      "get": {
+        "tags": ["attempts"], "operationId": "attempts_detail", "summary": "答卷详情（含试题与已有作答）",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }],
+        "responses": { "200": { "description": "AttemptDetail" }, "401": { "$ref": "#/components/responses/Problem401" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}/answers": {
+      "put": {
+        "tags": ["attempts"], "operationId": "attempts_saveAnswers", "summary": "批量保存作答",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }, { "$ref": "#/components/parameters/IdempotencyKeyOptional" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SaveAnswersInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}/answers/{questionVersionId}": {
+      "put": {
+        "tags": ["attempts"], "operationId": "attempts_saveAnswer", "summary": "保存单题作答",
+        "parameters": [
+          { "$ref": "#/components/parameters/AttemptId" },
+          { "name": "questionVersionId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/IdempotencyKeyOptional" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SaveAnswerInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}:submit": {
+      "post": {
+        "tags": ["attempts"], "operationId": "attempts_submit", "summary": "交卷（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SubmitAttemptInput" } } } },
+        "responses": { "200": { "description": "AttemptSubmitResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "401": { "$ref": "#/components/responses/Problem401" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}/result": {
+      "get": {
+        "tags": ["attempts"], "operationId": "attempts_result", "summary": "答卷成绩（发布后可见）",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }],
+        "responses": { "200": { "description": "AttemptResultDto" }, "401": { "$ref": "#/components/responses/Problem401" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}:void": {
+      "post": {
+        "tags": ["attempts"], "operationId": "attempts_void", "summary": "作废答卷（状态转换，幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VoidAttemptInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/reviews/queue": {
+      "get": {
+        "tags": ["reviews"], "operationId": "reviews_queue", "summary": "复核队列（分页）",
+        "parameters": [
+          { "name": "taskId", "in": "query", "schema": { "type": "integer", "format": "int64" } },
+          { "name": "attemptId", "in": "query", "schema": { "type": "integer", "format": "int64" } },
+          { "name": "reviewType", "in": "query", "schema": { "type": "string", "enum": ["FormatAnomaly", "Dispute", "VoidRequest"] }, "description": "非法值返回 400 VALIDATION_ERROR" },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": { "200": { "description": "分页 ReviewQueueRow" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}/review-events": {
+      "post": {
+        "tags": ["reviews"], "operationId": "reviews_addEvent", "summary": "添加复核事件（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReviewEventInput" } } } },
+        "responses": { "200": { "description": "ReviewEventResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/attempts/{attemptId}/score-adjustments": {
+      "post": {
+        "tags": ["reviews"], "operationId": "reviews_adjustScore", "summary": "创建调分记录（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdjustScoreInput" } } } },
+        "responses": { "200": { "description": "AdjustScoreResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      },
+      "get": {
+        "tags": ["reviews"], "operationId": "reviews_adjustments", "summary": "调分记录列表（分页）",
+        "parameters": [{ "$ref": "#/components/parameters/AttemptId" }, { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }],
+        "responses": { "200": { "description": "分页 ScoreAdjustmentRow" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}/result:publish": {
+      "post": {
+        "tags": ["results"], "operationId": "results_publish", "summary": "发布成绩（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PublishResultInput" } } } },
+        "responses": { "200": { "description": "PublishResultOutput" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}/result:withdraw": {
+      "post": {
+        "tags": ["results"], "operationId": "results_withdraw", "summary": "撤回成绩发布（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WithdrawResultInput" } } } },
+        "responses": { "200": { "description": "WithdrawResultOutput" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/exam-tasks/{taskId}/result/releases": {
+      "get": {
+        "tags": ["results"], "operationId": "results_releases", "summary": "成绩发布历史",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": { "200": { "description": "发布历史列表" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/reports/tasks/{taskId}/summary": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_summary", "summary": "任务成绩概览",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": { "200": { "description": "成绩概览数据" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/reports/tasks/{taskId}/distribution": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_distribution", "summary": "成绩分布",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": { "200": { "description": "分布数据" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/reports/tasks/{taskId}/pass-rate": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_passRate", "summary": "通过率",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": { "200": { "description": "通过率数据" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/reports/department-comparisons": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_departmentComparisons", "summary": "部门成绩对比",
+        "parameters": [
+          { "name": "taskId", "in": "query", "schema": { "type": "integer", "format": "int64" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": { "200": { "description": "部门对比数据" }, "400": { "$ref": "#/components/responses/Problem400" } }
+      }
+    },
+    "/api/v1/reports/questions/{questionVersionId}": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_questionAccuracy", "summary": "单题正确率",
+        "parameters": [
+          { "name": "questionVersionId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "name": "taskId", "in": "query", "schema": { "type": "integer", "format": "int64" } }
+        ],
+        "responses": { "200": { "description": "单题正确率数据" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/reports/tasks/{taskId}/questions": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_taskQuestions", "summary": "任务题目维度统计",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": { "200": { "description": "题目维度统计" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/reports/tasks/{taskId}/anomalies": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_anomalies", "summary": "异常行为明细（分页）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }],
+        "responses": { "200": { "description": "分页 AnomalyRow" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/reports/tasks/{taskId}/exports": {
+      "post": {
+        "tags": ["reports"], "operationId": "reports_export", "summary": "创建成绩导出任务（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExportReportInput" } } } },
+        "responses": { "200": { "description": "ExportReportOutput" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "413": { "$ref": "#/components/responses/Problem413" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/reports/exports/{exportId}": {
+      "get": {
+        "tags": ["reports"], "operationId": "reports_downloadExport", "summary": "下载导出文件（流式）",
+        "parameters": [{ "name": "exportId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "responses": {
+          "200": {
+            "description": "文件流（CSV 或 XLSX）",
+            "content": {
+              "text/csv": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "404": { "$ref": "#/components/responses/Problem404" }
+        }
+      }
+    },
+    "/api/v1/papers": {
+      "get": {
+        "tags": ["papers"], "operationId": "papers_list", "summary": "分页查询试卷",
+        "parameters": [
+          { "name": "keyword", "in": "query", "schema": { "type": "string" } },
+          { "name": "departmentId", "in": "query", "schema": { "type": "integer", "format": "int64" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": { "200": { "description": "分页 PaperRow" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      },
+      "post": {
+        "tags": ["papers"], "operationId": "papers_create", "summary": "创建试卷（草稿）",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKeyOptional" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreatePaperInput" } } } },
+        "responses": { "200": { "description": "PaperMutationResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/papers/{paperId}": {
+      "get": {
+        "tags": ["papers"], "operationId": "papers_detail", "summary": "试卷详情（可指定版本）",
+        "parameters": [
+          { "$ref": "#/components/parameters/PaperId" },
+          { "name": "versionId", "in": "query", "schema": { "type": "integer", "format": "int64" } }
+        ],
+        "responses": { "200": { "description": "PaperDetail" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/papers/{paperId}/versions": {
+      "post": {
+        "tags": ["papers"], "operationId": "papers_copyDraft", "summary": "从当前版本复制新草稿版本（幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/PaperId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "rowVersion": { "type": "integer", "format": "int64" } }, "required": ["rowVersion"] } } } },
+        "responses": { "200": { "description": "PaperMutationResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/papers/{paperId}/versions/{versionId}": {
+      "put": {
+        "tags": ["papers"], "operationId": "papers_updateDraft", "summary": "更新草稿版本（需 QuestionRead 附加权限）",
+        "parameters": [
+          { "$ref": "#/components/parameters/PaperId" },
+          { "name": "versionId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/IdempotencyKeyOptional" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaperUpdateApiInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/papers/{paperId}/sections": {
+      "put": {
+        "tags": ["papers"], "operationId": "papers_replaceSections", "summary": "整体替换草稿版本小节（versionId 在请求体）",
+        "parameters": [{ "$ref": "#/components/parameters/PaperId" }, { "$ref": "#/components/parameters/IdempotencyKeyOptional" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaperSectionReplaceApiInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/papers/{paperId}/questions": {
+      "post": {
+        "tags": ["papers"], "operationId": "papers_addQuestion", "summary": "向草稿版本小节加题（versionId 在请求体）",
+        "parameters": [{ "$ref": "#/components/parameters/PaperId" }, { "$ref": "#/components/parameters/IdempotencyKeyOptional" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaperAddQuestionApiInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/papers/{paperId}/questions/{paperQuestionId}": {
+      "delete": {
+        "tags": ["papers"], "operationId": "papers_deleteQuestion", "summary": "从草稿版本移除题目（并发字段在请求体）",
+        "parameters": [
+          { "$ref": "#/components/parameters/PaperId" },
+          { "name": "paperQuestionId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/IdempotencyKeyOptional" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaperDeleteQuestionApiInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/papers/{paperId}:publish": {
+      "post": {
+        "tags": ["papers"], "operationId": "papers_publish", "summary": "发布试卷版本（状态转换，幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/PaperId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaperPublishApiInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/papers/{paperId}:archive": {
+      "post": {
+        "tags": ["papers"], "operationId": "papers_archive", "summary": "归档试卷（状态转换，幂等）",
+        "parameters": [{ "$ref": "#/components/parameters/PaperId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaperActionInput" } } } },
+        "responses": { "200": { "$ref": "#/components/schemas/SuccessResult" }, "400": { "$ref": "#/components/responses/Problem400" }, "403": { "$ref": "#/components/responses/Problem403" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" } }
+      }
+    },
+    "/api/v1/question-banks/template": {
+      "get": {
+        "tags": ["question-imports"], "operationId": "questionImport_template", "summary": "下载题目导入模板 .xlsx",
+        "responses": {
+          "200": { "description": "模板文件", "content": { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { "schema": { "type": "string", "format": "binary" } } } },
+          "403": { "$ref": "#/components/responses/Problem403" },
+          "404": { "description": "模板文件缺失" }
+        }
+      }
+    },
+    "/api/question-banks/template": {
+      "get": {
+        "tags": ["question-imports"], "operationId": "questionImport_templateLegacy", "summary": "题目导入模板下载（旧路径别名，deprecated）",
+        "deprecated": true,
+        "responses": { "200": { "description": "同 /api/v1/question-banks/template" } }
+      }
+    },
+    "/api/v1/question-banks/{bankId}/import-previews": {
+      "post": {
+        "tags": ["question-imports"], "operationId": "questionImport_preview", "summary": "上传 .xlsx 解析预览（限流 import）",
+        "parameters": [{ "name": "bankId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": { "type": "string", "format": "binary", "description": ".xlsx 文件，≤12MB" },
+                  "mode": { "type": "string" }
+                },
+                "required": ["file", "mode"]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "解析预览结果" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" }, "429": { "$ref": "#/components/responses/Problem429" } }
+      }
+    },
+    "/api/v1/question-banks/{bankId}/imports": {
+      "post": {
+        "tags": ["question-imports"], "operationId": "questionImport_confirm", "summary": "确认入库（限流 import）",
+        "parameters": [{ "name": "bankId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ImportConfirmInput" } } } },
+        "responses": { "200": { "description": "导入结果" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" }, "409": { "$ref": "#/components/responses/Problem409" }, "429": { "$ref": "#/components/responses/Problem429" } }
+      }
+    },
+    "/api/v1/imports/{batchId}": {
+      "get": {
+        "tags": ["question-imports"], "operationId": "questionImport_detail", "summary": "导入批次详情",
+        "parameters": [
+          { "name": "batchId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": { "200": { "description": "导入批次详情" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/imports/{batchId}/rows": {
+      "get": {
+        "tags": ["question-imports"], "operationId": "questionImport_rows", "summary": "导入批次明细行（分页）",
+        "parameters": [
+          { "name": "batchId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } },
+          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }
+        ],
+        "responses": { "200": { "description": "分页明细行" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/imports/{batchId}/errors": {
+      "get": {
+        "tags": ["question-imports"], "operationId": "questionImport_errors", "summary": "导入错误明细",
+        "parameters": [{ "name": "batchId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "responses": { "200": { "description": "错误明细" }, "400": { "$ref": "#/components/responses/Problem400" }, "404": { "$ref": "#/components/responses/Problem404" } }
+      }
+    },
+    "/api/v1/imports/{batchId}/error-report": {
+      "get": {
+        "tags": ["question-imports"], "operationId": "questionImport_errorReport", "summary": "下载导入错误报告 CSV",
+        "parameters": [{ "name": "batchId", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "responses": {
+          "200": { "description": "CSV 文件流", "content": { "text/csv": { "schema": { "type": "string", "format": "binary" } } } },
+          "400": { "$ref": "#/components/responses/Problem400" },
+          "404": { "$ref": "#/components/responses/Problem404" }
+        }
+      }
+    },
+    "/api/v1/user-imports/template": {
+      "get": {
+        "tags": ["user-imports"], "operationId": "userImport_template", "summary": "下载员工导入模板 .xlsx（需 UserCreate 权限）",
+        "responses": {
+          "200": { "description": "模板文件", "content": { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { "schema": { "type": "string", "format": "binary" } } } },
+          "403": { "$ref": "#/components/responses/Problem403" }
+        }
+      }
+    },
+    "/api/user-imports/template": {
+      "get": {
+        "tags": ["user-imports"], "operationId": "userImport_templateLegacy", "summary": "员工导入模板下载（旧路径别名，deprecated）",
+        "deprecated": true,
+        "responses": { "200": { "description": "同 /api/v1/user-imports/template" } }
+      }
+    }
+  }
+}

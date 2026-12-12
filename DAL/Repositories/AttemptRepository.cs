@@ -14,6 +14,21 @@ public sealed class AttemptRepository(IClock clock)
     public Task<ExamAttempt?> GetNoTrackingAsync(ExamDbContext db, long attemptId)
         => db.ExamAttempts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == attemptId);
 
+    /// <summary>答卷归属范围（任务/安排），userId 非空时校验属于该考生。</summary>
+    public Task<AttemptScopeInfo?> GetScopeAsync(ExamDbContext db, long attemptId, long? userId = null)
+        => (from a in db.ExamAttempts.AsNoTracking()
+            join asn in db.ExamAssignments.AsNoTracking() on a.AssignmentId equals asn.Id
+            where a.Id == attemptId && (userId == null || asn.UserId == userId)
+            select new AttemptScopeInfo(asn.TaskId, asn.Id)).FirstOrDefaultAsync();
+
+    public Task<long?> GetAssignmentIdAsync(ExamDbContext db, long attemptId)
+        => db.ExamAttempts.AsNoTracking().Where(x => x.Id == attemptId)
+            .Select(x => (long?)x.AssignmentId).FirstOrDefaultAsync();
+
+    public Task<int?> GetAttemptNoAsync(ExamDbContext db, long attemptId)
+        => db.ExamAttempts.AsNoTracking().Where(x => x.Id == attemptId)
+            .Select(x => (int?)x.AttemptNo).FirstOrDefaultAsync();
+
     public Task<ExamAssignment?> GetAssignmentTrackedAsync(ExamDbContext db, long assignmentId)
         => db.ExamAssignments.FirstOrDefaultAsync(x => x.Id == assignmentId);
 
@@ -157,3 +172,5 @@ public sealed class AttemptRepository(IClock clock)
 public sealed record PaperPoolQuestion(long PaperQuestionId, long SectionId, long QuestionVersionId, long QuestionId, decimal Score, bool IsPool);
 public sealed record AttemptQuestionSource(long QuestionVersionId, string Type, string Stem, string CorrectJson);
 public sealed record AttemptOptionSource(long QuestionVersionId, string Label, string Content);
+
+public sealed record AttemptScopeInfo(long TaskId, long AssignmentId);

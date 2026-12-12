@@ -5,12 +5,12 @@ using System.Text.RegularExpressions;
 using ExamOps.BLL;
 using ExamOps.DAL;
 using ExamOps.DAL.Repositories;
+using ExamOps.Infra.Auth;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Entities;
 using ExamOps.Model.Enums;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -776,20 +776,20 @@ public sealed class Phase4Check(
         var attempts = new AttemptRepository(checkClock);
         var audit = new AuditRepository();
         var outbox = new OutboxRepository();
-        var scope = new DataScopeService(currentUser, departments, uow);
+        var scope = new DataScopeService(currentUser, departments, new ExamTaskRepository(), uow);
         var idempotency = new ExamIdempotencyService(currentUser, audit);
-        var resultService = new ResultReleaseService(uow, new ExamTaskRepository(), audit, outbox, idempotency, scope, currentUser, checkClock,
+        var resultService = new ResultReleaseService(uow, new ExamTaskRepository(), new ReportRepository(), audit, outbox, idempotency, scope, currentUser, checkClock,
             provider.GetRequiredService<ILogger<ResultReleaseService>>());
-        var attemptService = new ExamAttemptService(uow, attempts, assignments, new ExamTaskRepository(), audit, outbox, idempotency, scope, currentUser, checkClock,
+        var attemptService = new ExamAttemptService(uow, attempts, assignments, new ExamTaskRepository(), new ReportRepository(), audit, outbox, idempotency, scope, currentUser, checkClock,
             resultService, provider.GetRequiredService<ILogger<ExamAttemptService>>());
         var assignmentService = new AssignmentService(uow, assignments, new ExamTaskRepository(), attemptService,
             scope, audit, outbox, idempotency, currentUser, checkClock);
-        var taskService = new ExamTaskService(uow, new ExamTaskRepository(), assignmentService,
+        var taskService = new ExamTaskService(uow, new ExamTaskRepository(), users, papers, assignmentService,
             scope, audit, outbox, idempotency, resultService, currentUser, checkClock);
         var questionService = new QuestionService(uow, questions, departments, scope, audit, currentUser, checkClock);
         var paperService = new PaperService(uow, papers, questions, scope, audit, currentUser, checkClock);
         var userService = new UserService(uow, users, departments, roles, scope, audit, currentUser, checkClock,
-            provider.GetRequiredService<PasswordHasher<AppUser>>());
+            new AppPasswordHasher());
         var organizationService = new OrganizationService(uow, departments, users, roles, audit, currentUser, scope, checkClock);
         return new(taskService, assignmentService, attemptService, questionService, paperService, userService, organizationService);
     }

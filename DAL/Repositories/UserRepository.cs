@@ -52,6 +52,9 @@ public sealed class UserRepository(IUnitOfWork uow)
     public Task<AppUser?> GetTrackedAsync(ExamDbContext db, long id)
         => db.Users.FirstOrDefaultAsync(x => x.Id == id);
 
+    public Task<AppUser?> GetNoTrackingAsync(ExamDbContext db, long id)
+        => db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+
     public Task<AppUser?> GetByUsernameTrackedAsync(ExamDbContext db, string username)
         => db.Users.FirstOrDefaultAsync(x => x.Username == username);
 

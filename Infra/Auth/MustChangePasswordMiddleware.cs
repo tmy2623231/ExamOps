@@ -1,5 +1,5 @@
-using ExamOps.Api;
 using ExamOps.BLL;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ExamOps.Infra.Auth;
 
@@ -20,7 +20,16 @@ public static class MustChangePasswordMiddleware
                     if (isApiLike)
                     {
                         context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                        await context.Response.WriteAsJsonAsync(ApiEnvelope<object>.Fail("首次登录请先修改密码", "MUST_CHANGE_PASSWORD"));
+                        var problem = new ProblemDetails
+                        {
+                            Title = "首次登录请先修改密码",
+                            Status = StatusCodes.Status403Forbidden,
+                            Detail = "首次登录请先修改密码后再调用接口",
+                            Instance = context.Request.Path
+                        };
+                        problem.Extensions["code"] = "MUST_CHANGE_PASSWORD";
+                        problem.Extensions["traceId"] = context.TraceIdentifier;
+                        await context.Response.WriteAsJsonAsync(problem);
                         return;
                     }
                     context.Response.Redirect("/account/password");

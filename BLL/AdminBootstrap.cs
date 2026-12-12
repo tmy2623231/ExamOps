@@ -1,9 +1,9 @@
 using ExamOps.DAL;
 using ExamOps.DAL.Repositories;
+using ExamOps.Infra.Auth;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Entities;
-using Microsoft.AspNetCore.Identity;
 
 namespace ExamOps.BLL;
 
@@ -12,7 +12,7 @@ public sealed class AdminBootstrap(
     UserRepository users,
     AuditRepository audit,
     IClock clock,
-    PasswordHasher<AppUser> passwordHasher,
+    IPasswordHasher passwordHasher,
     IHostEnvironment environment)
 {
     public async Task<Result> InitializeAsync()

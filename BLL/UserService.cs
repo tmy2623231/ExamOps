@@ -1,11 +1,11 @@
 using ExamOps.BLL;
 using ExamOps.DAL;
 using ExamOps.DAL.Repositories;
+using ExamOps.Infra.Auth;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Entities;
 using ExamOps.Model.Enums;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -30,7 +30,7 @@ public sealed class UserService(
     AuditRepository audit,
     ICurrentUser currentUser,
     IClock clock,
-    PasswordHasher<AppUser> passwordHasher,
+    IPasswordHasher passwordHasher,
     IUserSessionInvalidator? sessionInvalidator = null)
 {
     public async Task<IReadOnlyList<DepartmentRow>> GetDepartmentsAsync()

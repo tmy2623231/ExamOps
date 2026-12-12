@@ -1,6 +1,5 @@
 using ExamOps.BLL;
-using ExamOps.DAL;
-using ExamOps.DAL.Repositories;
+using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,28 +7,28 @@ using Microsoft.AspNetCore.Mvc;
 namespace ExamOps.Api;
 
 [ApiController]
-[Route("api")]
+[Route("api/v1")]
 [Authorize]
 public sealed class ExamAttemptsController(
     ExamAttemptService attempts,
-    IUnitOfWork uow,
-    AuditRepository audit,
-    ICurrentUser currentUser) : ExamApiControllerBase(uow, audit, currentUser)
+    IApiIdempotencyAudit idempotencyAudit,
+    ICurrentUser currentUser) : ExamApiControllerBase(idempotencyAudit, currentUser)
 {
     [HttpGet("my/exams")]
-    public async Task<IActionResult> MyExams([FromQuery] int pageIndex = 1, [FromQuery] int pageSize = 20)
+    public async Task<IActionResult> MyExams([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         if (await EnsureAuthenticatedAsync() is { } denied) return denied;
-        var result = await ExecuteReadNonNullAsync(() => attempts.GetMyExamsAsync(pageIndex, pageSize));
+        var (normalizedPage, normalizedPageSize) = NormalizePaging(page, pageSize);
+        var result = await ExecuteReadNonNullAsync(() => attempts.GetMyExamsAsync(normalizedPage, normalizedPageSize));
         return result is null
-            ? StatusCode(StatusCodes.Status401Unauthorized, ApiEnvelope<object>.Fail("请先登录", "UNAUTHENTICATED"))
+            ? ApiProblem(StatusCodes.Status401Unauthorized, "UNAUTHENTICATED", "请先登录")
             : Paged(result);
     }
 
-    [HttpPost("my/exams/{assignmentId:long}/start")]
+    [HttpPost("my/exams/{assignmentId:long}:start")]
     public async Task<IActionResult> Start(long assignmentId, [FromBody] StartExamInput input)
     {
-        var api = await MetadataAsync(null, true, "/api/my/exams/{assignmentId}/start", input);
+        var api = await MetadataAsync(null, true, "/api/v1/my/exams/{assignmentId}:start", input);
         if (api.Error is not null) return api.Error;
         if (await ReplayAsync<StartAttemptResult>(api.Value) is { } replay) return replay;
         return ToActionResult(await attempts.StartAsync(assignmentId, input, api.Value));
@@ -40,7 +39,7 @@ public sealed class ExamAttemptsController(
     {
         if (await EnsureAuthenticatedAsync() is { } denied) return denied;
         var result = await ExecuteReadAsync(() => attempts.GetDetailAsync(attemptId));
-        return result is null ? NotFoundResource("ATTEMPT_NOT_FOUND") : Ok(ApiEnvelope<AttemptDetail>.Ok(result));
+        return result is null ? NotFoundResource("ATTEMPT_NOT_FOUND") : Ok(result);
     }
 
     [HttpPut("attempts/{attemptId:long}/answers/{questionVersionId:long}")]
@@ -51,7 +50,7 @@ public sealed class ExamAttemptsController(
             RowVersion = input.RowVersion,
             Answers = [new SaveAnswerItemInput(questionVersionId, input.AnswerJson)]
         };
-        var api = await MetadataAsync(null, false, "/api/attempts/{attemptId}/answers/{questionVersionId}", payload);
+        var api = await MetadataAsync(null, false, "/api/v1/attempts/{attemptId}/answers/{questionVersionId}", payload);
         if (api.Error is not null) return api.Error;
         if (await ReplaySuccessAsync(api.Value) is { } replay) return replay;
         return ToActionResult(await attempts.SaveAnswersAsync(attemptId, payload, api.Value));
@@ -60,16 +59,16 @@ public sealed class ExamAttemptsController(
     [HttpPut("attempts/{attemptId:long}/answers")]
     public async Task<IActionResult> SaveAnswers(long attemptId, [FromBody] SaveAnswersInput input)
     {
-        var api = await MetadataAsync(null, false, "/api/attempts/{attemptId}/answers", input);
+        var api = await MetadataAsync(null, false, "/api/v1/attempts/{attemptId}/answers", input);
         if (api.Error is not null) return api.Error;
         if (await ReplaySuccessAsync(api.Value) is { } replay) return replay;
         return ToActionResult(await attempts.SaveAnswersAsync(attemptId, input, api.Value));
     }
 
-    [HttpPost("attempts/{attemptId:long}/submit")]
+    [HttpPost("attempts/{attemptId:long}:submit")]
     public async Task<IActionResult> Submit(long attemptId, [FromBody] SubmitAttemptInput input)
     {
-        var api = await MetadataAsync(null, true, "/api/attempts/{attemptId}/submit", input);
+        var api = await MetadataAsync(null, true, "/api/v1/attempts/{attemptId}:submit", input);
         if (api.Error is not null) return api.Error;
         if (await ReplayAsync<AttemptSubmitResult>(api.Value, value => value with { Replayed = true }) is { } replay)
             return replay;
@@ -81,13 +80,13 @@ public sealed class ExamAttemptsController(
     {
         if (await EnsureAuthenticatedAsync() is { } denied) return denied;
         var result = await ExecuteReadAsync(() => attempts.GetResultAsync(attemptId));
-        return result is null ? NotFoundResource("ATTEMPT_NOT_FOUND") : Ok(ApiEnvelope<AttemptResultDto>.Ok(result));
+        return result is null ? NotFoundResource("ATTEMPT_NOT_FOUND") : Ok(result);
     }
 
-    [HttpPost("attempts/{attemptId:long}/void")]
+    [HttpPost("attempts/{attemptId:long}:void")]
     public async Task<IActionResult> Void(long attemptId, [FromBody] VoidAttemptInput input)
     {
-        var api = await MetadataAsync(Permissions.ExamAttemptVoid, true, "/api/attempts/{attemptId}/void", input);
+        var api = await MetadataAsync(Permissions.ExamAttemptVoid, true, "/api/v1/attempts/{attemptId}:void", input);
         if (api.Error is not null) return api.Error;
         if (await ReplaySuccessAsync(api.Value) is { } replay) return replay;
         return ToActionResult(await attempts.VoidAsync(attemptId, input, api.Value));

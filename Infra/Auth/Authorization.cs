@@ -87,7 +87,13 @@ public static class CookieAuthenticationSetup
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return;
                     }
+                    // 记录最近一次 HTTP 请求来源，供电路内审计回填 IP/UA（P1-18）。
+                    context.HttpContext.RequestServices.GetRequiredService<LastRequestInfoStore>()
+                        .Record(userId,
+                            context.HttpContext.Connection.RemoteIpAddress?.ToString(),
+                            context.HttpContext.Request.Headers.UserAgent.ToString());
                 };
             });
         return services;

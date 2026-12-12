@@ -1,6 +1,4 @@
 using ExamOps.BLL;
-using ExamOps.DAL;
-using ExamOps.DAL.Repositories;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using Microsoft.AspNetCore.Authorization;
@@ -9,13 +7,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace ExamOps.Api;
 
 [ApiController]
-[Route("api")]
+[Route("api/v1")]
 [Authorize]
 public sealed class ExamReportsController(
     ReportService reports,
-    IUnitOfWork uow,
-    AuditRepository audit,
-    ICurrentUser currentUser) : ExamApiControllerBase(uow, audit, currentUser)
+    IApiIdempotencyAudit idempotencyAudit,
+    ICurrentUser currentUser) : ExamApiControllerBase(idempotencyAudit, currentUser)
 {
     [HttpGet("reports/tasks/{taskId:long}/summary")]
     public Task<IActionResult> Summary(long taskId) => Table(reports.GetSummaryAsync(taskId));
@@ -26,7 +23,7 @@ public sealed class ExamReportsController(
     [HttpGet("reports/tasks/{taskId:long}/pass-rate")]
     public Task<IActionResult> PassRate(long taskId) => Table(reports.GetPassRateAsync(taskId));
 
-    [HttpGet("reports/departments/compare")]
+    [HttpGet("reports/department-comparisons")]
     public Task<IActionResult> DepartmentCompare([FromQuery] long? taskId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
         => Table(reports.GetDepartmentCompareAsync(new DepartmentCompareQuery(taskId, from, to)));
 
@@ -38,16 +35,17 @@ public sealed class ExamReportsController(
     public Task<IActionResult> TaskQuestions(long taskId) => Table(reports.GetTaskQuestionsAsync(taskId));
 
     [HttpGet("reports/tasks/{taskId:long}/anomalies")]
-    public async Task<IActionResult> Anomalies(long taskId, [FromQuery] int pageIndex = 1, [FromQuery] int pageSize = 50)
+    public async Task<IActionResult> Anomalies(long taskId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
     {
-        var result = await reports.GetAnomaliesAsync(taskId, new ReportQuery(pageIndex, pageSize));
+        var (normalizedPage, normalizedPageSize) = NormalizePaging(page, pageSize);
+        var result = await reports.GetAnomaliesAsync(taskId, new ReportQuery(normalizedPage, normalizedPageSize));
         return result.IsSuccess ? Paged(result.Value!) : ToActionResult(result);
     }
 
-    [HttpPost("reports/tasks/{taskId:long}/export")]
+    [HttpPost("reports/tasks/{taskId:long}/exports")]
     public async Task<IActionResult> Export(long taskId, [FromBody] ExportReportInput input)
     {
-        var api = await MetadataAsync(Permissions.ReportExport, true, "/api/reports/tasks/{taskId}/export", input);
+        var api = await MetadataAsync(Permissions.ReportExport, true, "/api/v1/reports/tasks/{taskId}/exports", input);
         if (api.Error is not null) return api.Error;
         if (await ReplayAsync<ExportReportOutput>(api.Value) is { } replay) return replay;
         return ToActionResult(await reports.ExportAsync(taskId, input, api.Value));

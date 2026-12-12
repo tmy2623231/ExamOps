@@ -1,4 +1,5 @@
 using ExamOps.BLL;
+using ExamOps.Model.Common;
 using ExamOps.Infra.Import;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -6,11 +7,13 @@ using Microsoft.AspNetCore.Mvc;
 namespace ExamOps.Api;
 
 [ApiController]
-[Route("api/user-imports")]
+[Route("api/v1/user-imports")]
 [Authorize(Policy = Permissions.UserCreate)]
-public sealed class UserImportController : ControllerBase
+public sealed class UserImportController(IApiIdempotencyAudit idempotencyAudit, ICurrentUser currentUser)
+    : ExamApiControllerBase(idempotencyAudit, currentUser)
 {
     [HttpGet("template")]
+    [HttpGet("~/api/user-imports/template")]
     public IActionResult DownloadTemplate()
     {
         var bytes = UserExcelImportHelper.BuildTemplateXlsx();

@@ -60,8 +60,9 @@ public sealed class AssignmentService(
         if (task is null) return Result<AssignmentPreview>.Fail("考试任务不存在", "NOT_FOUND");
         if (!await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, Permissions.ExamAssignmentCreate)) return Result<AssignmentPreview>.Fail("无权操作该考试任务", "OUT_OF_SCOPE");
         if (task.Status != ExamTaskStatus.Published) return Result<AssignmentPreview>.Fail("只能下发已发布任务", "EXAM_TASK_NOT_PUBLISHED");
-        var department = await uow.Db.Departments.AsNoTracking().FirstAsync(x => x.Id == task.DepartmentId);
-        var resolved = await assignments.ResolveTargetsAsync(uow.Db, taskId, department.Path, target);
+        var departmentPath = await assignments.GetDepartmentPathAsync(uow.Db, task.DepartmentId);
+        if (departmentPath is null) return Result<AssignmentPreview>.Fail("部门不存在", "NOT_FOUND");
+        var resolved = await assignments.ResolveTargetsAsync(uow.Db, taskId, departmentPath, target);
         var rows = resolved.Select(user =>
         {
             if (user.ExistingAssignmentId is not null && user.ExistingStatus != "Revoked")
@@ -184,7 +185,7 @@ public sealed class AssignmentService(
         if (input.InProgressPolicy is not (RevocationScope.KeepScore or RevocationScope.VoidScore or RevocationScope.ForceSubmit or RevocationScope.VoidAttempt))
             return Result.Fail("答卷处理策略无效", "VALIDATION_ERROR");
         if (!await CanAccessAssignmentAsync(assignmentId, Permissions.ExamAssignmentRevoke)) return Result.Fail("安排不存在", "NOT_FOUND");
-        var taskId = await uow.Db.ExamAssignments.AsNoTracking().Where(x => x.Id == assignmentId).Select(x => (long?)x.TaskId).SingleOrDefaultAsync();
+        var taskId = await assignments.GetTaskIdByAssignmentAsync(uow.Db, assignmentId);
         if (!taskId.HasValue) return Result.Fail("安排不存在", "NOT_FOUND");
         Result? outcome = null;
         try
@@ -218,7 +219,7 @@ public sealed class AssignmentService(
         if (string.IsNullOrWhiteSpace(input.Reason)) return Result.Fail("请填写加次原因", "REASON_REQUIRED");
         if (input.ExpiresAt <= clock.UtcNow) return Result.Fail("加次有效期必须晚于当前时间", "VALIDATION_ERROR");
         if (!await CanAccessAssignmentAsync(assignmentId, Permissions.ExamAssignmentGrantRetake)) return Result.Fail("安排不存在", "NOT_FOUND");
-        var currentAssignment = await uow.Db.ExamAssignments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == assignmentId);
+        var currentAssignment = await assignments.GetNoTrackingAsync(uow.Db, assignmentId);
         if (currentAssignment is null) return Result.Fail("安排不存在", "NOT_FOUND");
         if (currentAssignment.Status is "Revoked" or "Expired" or "Closed") return Result.Fail("终态安排不能追加次数", "INVALID_STATE_TRANSITION");
         try
@@ -264,10 +265,9 @@ public sealed class AssignmentService(
 
     private async Task<bool> CanAccessAssignmentAsync(long assignmentId, string permission)
     {
-        var taskId = await uow.Db.ExamAssignments.AsNoTracking().Where(x => x.Id == assignmentId)
-            .Select(x => x.TaskId).SingleOrDefaultAsync();
-        if (taskId == 0) return false;
-        var task = await tasks.GetNoTrackingAsync(uow.Db, taskId);
+        var taskId = await assignments.GetTaskIdByAssignmentAsync(uow.Db, assignmentId);
+        if (taskId is not { } id) return false;
+        var task = await tasks.GetNoTrackingAsync(uow.Db, id);
         return task is not null && await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, permission);
     }
 

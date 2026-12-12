@@ -1,11 +1,9 @@
-using System.Security.Claims;
 using ExamOps.DAL;
 using ExamOps.DAL.Repositories;
+using ExamOps.Infra.Auth;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Entities;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Identity;
 
 namespace ExamOps.BLL;
 
@@ -18,7 +16,7 @@ public sealed class AuthService(
     ICurrentUser currentUser,
     LoginThrottleService throttle,
     IClock clock,
-    PasswordHasher<AppUser> passwordHasher)
+    IPasswordHasher passwordHasher)
 {
     public async Task<Result<AuthenticatedUser>> LoginAsync(string username, string password, string? ip, string? userAgent)
     {
@@ -29,8 +27,7 @@ public sealed class AuthService(
 
         var user = await users.GetByUsernameTrackedAsync(uow.Db, username.ToLowerInvariant());
         var context = new AuditContext(user?.Id, user is null ? "Anonymous" : null, null, ip, userAgent);
-        if (user is null || string.IsNullOrEmpty(user.PasswordHash)
-            || passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password) != PasswordVerificationResult.Success)
+        if (user is null || !passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password))
         {
             throttle.RecordFailure(username, ip);
             await audit.WriteAsync(uow.Db, clock, context, "auth.login_failed", "AppUser", user?.Id ?? 0, after: new { Username = username });
@@ -52,42 +49,14 @@ public sealed class AuthService(
         return Result<AuthenticatedUser>.Ok(new AuthenticatedUser(user.Id, user.Username, user.DisplayName, user.RowVersion, user.MustChangePassword));
     }
 
-    public ClaimsPrincipal CreatePrincipal(AuthenticatedUser user, bool isPersistent = false)
-    {
-        var claims = new[]
-        {
-            new Claim("examops_user_id", user.Id.ToString()),
-            new Claim(ClaimTypes.NameIdentifier, user.Username),
-            new Claim(ClaimTypes.Name, user.DisplayName),
-            new Claim("examops_row_version", user.RowVersion.ToString())
-        };
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, "ExamOps.Cookie"));
-    }
-
-    public AuthenticationProperties CreateAuthProperties(bool isPersistent, string? returnUrl = null)
-    {
-        var props = new AuthenticationProperties
-        {
-            IsPersistent = isPersistent,
-            AllowRefresh = true
-        };
-        if (isPersistent)
-        {
-            props.ExpiresUtc = new DateTimeOffset(clock.UtcNow, TimeSpan.Zero).AddDays(30);
-        }
-        if (!string.IsNullOrWhiteSpace(returnUrl))
-            props.RedirectUri = returnUrl;
-        return props;
-    }
-
     public async Task<Result> ChangePasswordAsync(long userId, string currentPassword, string newPassword)
     {
         if (newPassword.Length is < 12 or > 128) return Result.Fail("新密码需为 12–128 个字符", "INVALID_PASSWORD");
         var user = await users.GetTrackedAsync(uow.Db, userId);
         if (user is null) return Result.Fail("用户不存在", "NOT_FOUND");
-        if (passwordHasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) != PasswordVerificationResult.Success)
+        if (!passwordHasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword))
             return Result.Fail("当前密码不正确", "INVALID_CURRENT_PASSWORD");
-        if (passwordHasher.VerifyHashedPassword(user, user.PasswordHash, newPassword) == PasswordVerificationResult.Success)
+        if (passwordHasher.VerifyHashedPassword(user, user.PasswordHash, newPassword))
             return Result.Fail("新密码不能与当前密码相同", "PASSWORD_UNCHANGED");
         user.PasswordHash = passwordHasher.HashPassword(user, newPassword);
         user.MustChangePassword = false;
