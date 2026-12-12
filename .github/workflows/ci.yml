@@ -70,6 +70,18 @@ jobs:
       - name: Install psql client
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
 
+      - name: Create examops_app role (CI placeholder, idempotent)
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U examops_ci -d examops_ci -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'examops_app') THEN
+                  CREATE ROLE examops_app LOGIN PASSWORD 'ci-only-placeholder';
+              END IF;
+          END
+          $$;
+          SQL
+
       - name: Apply schema, seed and security
         run: |
           for f in sql/schema.sql sql/seed.sql sql/security.sql; do
