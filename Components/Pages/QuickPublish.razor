@@ -91,8 +91,7 @@ else
             @if (_step == 0)
             {
                 <section class="qp-pane stagger-in" aria-label="选择或上传题库">
-                    <h3>第 1 步：选择所属部门与题库</h3>
-                    <p class="field-hint">可直接选用已有题库，或在下方直接上传 Excel 模板并一键发布新题目。</p>
+                    <h3>第 1 步：选择所属部门与题库 <InfoTip Text="可直接选用已有题库，或在下方直接上传 Excel 模板并一键发布新题目。" Label="第 1 步说明" /></h3>
 
                     <div class="form-grid">
                         <div class="field">
@@ -121,11 +120,6 @@ else
                             }
                         </select>
                     </div>
-
-                    <p class="qp-template-row">
-                        <a class="btn btn-ghost btn-sm" href="/api/v1/question-banks/template" target="_blank">下载 XLSX 模板</a>
-                        <span class="field-hint">支持题型：单选题 / 多选题 / 判断题</span>
-                    </p>
 
                     @if (_banks.Count == 0 && _canCreateBank)
                     {
@@ -164,8 +158,7 @@ else
                         {
                             <div class="qp-upload-box">
                                 <div>
-                                    <strong>快速补充题库（可选）</strong>
-                                    <p class="field-hint">上传官方 <code>.xlsx</code> 题目模板，系统将自动校验、导入并发布题目到“@sb.BankName”。</p>
+                                    <strong>快速补充题库（可选）</strong> <InfoTip Text="@($"上传官方 .xlsx 题目模板，系统将自动校验、导入并发布题目到“{sb.BankName}”。")" Label="补充题库说明" />
                                 </div>
                                 <div class="qp-upload-actions">
                                     <a class="btn btn-ghost btn-sm" href="/api/v1/question-banks/template" target="_blank">下载模板</a>
@@ -180,8 +173,7 @@ else
                         {
                             <div class="qp-upload-box">
                                 <div>
-                                    <strong>当前账号无题库导入权限</strong>
-                                    <p class="field-hint">可下载官方模板后联系题库管理员导入；或直接选用已有题库发布考试。</p>
+                                    <strong>当前账号无题库导入权限</strong> <InfoTip Text="可下载官方模板后联系题库管理员导入；或直接选用已有题库发布考试。" Label="导入权限说明" />
                                 </div>
                                 <div class="qp-upload-actions">
                                     <a class="btn btn-ghost btn-sm" href="/api/v1/question-banks/template" target="_blank">下载模板</a>
@@ -194,8 +186,7 @@ else
             else if (_step == 1)
             {
                 <section class="qp-pane stagger-in" aria-label="勾选出题规则">
-                    <h3>第 2 步：简单勾选出题规则</h3>
-                    <p class="field-hint">勾选需要的客观题题型与每题分值，系统自动汇总总分与推荐及格分。</p>
+                    <h3>第 2 步：简单勾选出题规则 <InfoTip Text="勾选需要的客观题题型与每题分值，系统自动汇总总分与推荐及格分。" Label="第 2 步说明" /></h3>
 
                     <div class="qp-mode-wrap">
                         <TemplateRadioCards AriaLabel="选择组卷方式" Options="_modeOptions" SelectedKey="@_selectionMode" SelectedKeyChanged="k => _selectionMode = k" />
@@ -247,8 +238,7 @@ else
             else if (_step == 2)
             {
                 <section class="qp-pane stagger-in" aria-label="选时间与考生范围">
-                    <h3>第 3 步：设置考试时间与下发范围</h3>
-                    <p class="field-hint">支持一键快捷时间预设，或自定义精确开放窗口。</p>
+                    <h3>第 3 步：设置考试时间与下发范围 <InfoTip Text="支持一键快捷时间预设，或自定义精确开放窗口。" Label="第 3 步说明" /></h3>
 
                     <div class="qp-presets" role="group" aria-label="快捷时间预设">
                         <button type="button" class="btn btn-secondary btn-sm" aria-pressed="@(_selectedPreset == "2h" ? "true" : "false")" @onclick='() => ApplyTimePreset("2h")'>立即开放 · 2 小时</button>
@@ -309,8 +299,7 @@ else
             else
             {
                 <section class="qp-pane stagger-in" aria-label="预览发布信息">
-                    <h3>第 4 步：核对发布信息，确认后一键发布</h3>
-                    <p class="field-hint">确认以下配置无误后点击“确认并一键发布”，系统将在单一事务内完成建卷、发卷、建任务、发布与下发。</p>
+                    <h3>第 4 步：核对发布信息，确认后一键发布 <InfoTip Text="确认以下配置无误后点击“确认并一键发布”，系统将在单一事务内完成建卷、发卷、建任务、发布与下发。" Label="第 4 步说明" /></h3>
 
                     <dl class="qp-summary-grid">
                         <div><dt>考试名称</dt><dd>@_examTitle</dd></div>

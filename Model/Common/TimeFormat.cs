@@ -10,4 +10,7 @@ public static class TimeFormat
 
     public static DateTime ToLocal(DateTime value)
         => value.Kind == DateTimeKind.Utc ? value.ToLocalTime() : value;
+
+    public static DateTime FromLocalToUtc(DateTime value)
+        => value.Kind == DateTimeKind.Utc ? value : DateTime.SpecifyKind(value, DateTimeKind.Local).ToUniversalTime();
 }

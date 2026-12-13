@@ -1,5 +1,59 @@
 namespace ExamOps.Model.Dtos;
 
+public enum WorkflowStepState { Completed, Current, Upcoming }
+
+public sealed record WorkflowStepItem(
+    string Number,
+    string Title,
+    string Count,
+    string Href,
+    WorkflowStepState State);
+
+/// <summary>看板「考务闭环」步骤轨：状态完全由实时指标推导，绝不硬编码完成/当前/待推进。</summary>
+public static class DashboardWorkflow
+{
+    public static IReadOnlyList<WorkflowStepItem> BuildSteps(
+        DashboardQuestionMetrics? questions,
+        DashboardExamMetrics? exam)
+    {
+        var publishedQuestions = questions?.PublishedQuestionCount ?? 0;
+        var published = exam?.PublishedTaskCount ?? 0;
+        var draft = exam?.DraftTaskCount ?? 0;
+        var closedUnpublished = exam?.ClosedUnpublishedCount ?? 0;
+        var released = exam?.ReleasedTaskCount ?? 0;
+        var pendingReview = exam?.PendingReviewCount ?? 0;
+        var taskTotal = published + draft + closedUnpublished + released;
+
+        WorkflowStepState[] states;
+        if (taskTotal == 0 && publishedQuestions == 0)
+            states = [WorkflowStepState.Current, WorkflowStepState.Upcoming, WorkflowStepState.Upcoming, WorkflowStepState.Upcoming];
+        else if (published == 0 && released == 0 && closedUnpublished == 0)
+            states = [WorkflowStepState.Completed, WorkflowStepState.Current, WorkflowStepState.Upcoming, WorkflowStepState.Upcoming];
+        else if (pendingReview > 0 || (published > 0 && closedUnpublished == 0))
+            states = [WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Current, WorkflowStepState.Upcoming];
+        else if (pendingReview == 0 && closedUnpublished > 0)
+            states = [WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Current];
+        else
+            states = [WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Completed];
+
+        return
+        [
+            new WorkflowStepItem("01", "题库与组卷",
+                questions is { } q ? $"{q.BankCount} 题库 · {q.PublishedQuestionCount} 题" : "题库与随机抽题",
+                "/content/banks", states[0]),
+            new WorkflowStepItem("02", "极速发考",
+                exam is { } e ? $"{e.PublishedTaskCount} 进行中 · {e.DraftTaskCount} 草稿" : "创建考试",
+                "/exams/quick-publish", states[1]),
+            new WorkflowStepItem("03", "监考与复核",
+                exam is { } e2 ? $"{e2.PendingReviewCount} 份待复核" : "答卷复核",
+                "/exams/reviews", states[2]),
+            new WorkflowStepItem("04", "公布与归档",
+                exam is { } e3 ? $"{e3.ClosedUnpublishedCount} 场待公布" : "成绩公布",
+                "/exams/publication", states[3])
+        ];
+    }
+}
+
 public sealed record DashboardExamMetrics(
     int PublishedTaskCount,
     int DraftTaskCount,
@@ -31,6 +85,8 @@ public sealed record DashboardTaskItem(
     int CompletedCount);
 
 public sealed record DashboardChartPoint(string ShortLabel, string FullLabel, int Value);
+
+public sealed record DashboardSubmissionBucket(DateTime BucketUtc, int Count);
 
 public sealed record DashboardSeriesDto(
     string Key,
@@ -95,7 +151,7 @@ public sealed record DashboardOverviewDto(
     IReadOnlyList<DashboardDeptRailItem> DepartmentRails,
     IReadOnlyList<DashboardAuditTimelineItem> AuditTimeline,
     IReadOnlyList<DashboardMeterSegment> QuestionMeterSegments,
-    DashboardSystemPulseDto SystemPulse,
+    DashboardSystemPulseDto? SystemPulse,
     bool CanQuickPublish,
     bool CanManageDepartments,
     bool CanImportQuestions,

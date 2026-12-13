@@ -52,7 +52,9 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         CheckSchemaVersion();
         CheckPeriodicBase();
         CheckMustChangePasswordPaths();
+        CheckR9Guards();
         CheckDefaultCredentialsAndSecretValidator();
+        CheckDashboardWorkflow();
         Console.WriteLine($"Self-check passed: {_checks} assertions.");
     }
 
@@ -283,6 +285,48 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
             "exam pages are not classified as api-like paths");
     }
 
+    private void CheckR9Guards()
+    {
+        Check(MustChangePasswordMiddleware.IsAllowedPath("/auth/login"),
+            "must-change-password allows the POST /auth/login endpoint");
+        Check(RequestLogging.ShouldLogAccessPath("/auth/login"),
+            "access log keeps the POST /auth/login endpoint");
+
+        var local = new DateTime(2026, 6, 15, 10, 0, 0, DateTimeKind.Local);
+        var utc = TimeFormat.FromLocalToUtc(local);
+        Check(utc.Kind == DateTimeKind.Utc && TimeFormat.ToLocal(utc) == local,
+            "local-to-utc conversion round-trips through TimeFormat");
+        var alreadyUtc = new DateTime(2026, 6, 15, 2, 0, 0, DateTimeKind.Utc);
+        Check(TimeFormat.FromLocalToUtc(alreadyUtc) == alreadyUtc,
+            "utc input passes through FromLocalToUtc unchanged");
+
+        var bucket = new DashboardSubmissionBucket(new DateTime(2026, 6, 15, 12, 0, 0, DateTimeKind.Utc), 7);
+        Check(bucket.Count == 7 && bucket.BucketUtc.Kind == DateTimeKind.Utc,
+            "submission bucket keeps UTC hour and count for DB-side aggregation");
+
+        var accessor = new CircuitFallbackPrincipalAccessor(42, "dept-user", "部门用户");
+        CurrentUserService BuildUser(IReadOnlyList<RoleAssignmentData> roles) => new(
+            userId => Task.FromResult<CurrentUserData?>(new CurrentUserData(
+                userId, "dept-user", "部门用户", "Active", 1,
+                [Permissions.UserRead, Permissions.AuditRead], roles, [], false)),
+            accessor);
+
+        var deptUser = BuildUser([]);
+        deptUser.LoadAsync().GetAwaiter().GetResult();
+        var deptScope = new DataScopeService(deptUser, null!, null!, null!);
+        Check(!deptScope.HasGlobalAccess(Permissions.UserRead) && !deptScope.HasGlobalAccess(Permissions.AuditRead),
+            "department-only reader has no global user/audit access (empty-department guard)");
+
+        var globalUser = BuildUser([
+            new RoleAssignmentData(RoleCodes.PlatformAdmin, null, "All", [Permissions.UserRead, Permissions.AuditRead])]);
+        globalUser.LoadAsync().GetAwaiter().GetResult();
+        var globalScope = new DataScopeService(globalUser, null!, null!, null!);
+        Check(globalScope.HasGlobalAccess(Permissions.UserRead) && globalScope.HasGlobalAccess(Permissions.AuditRead),
+            "platform admin keeps global access for detail and audit timeline");
+        Check(DataScopeRules.MatchesDepartment("DepartmentSubtree", 5, "001.002.001.", 2, "001.002."),
+            "department subtree rule still scopes shared-bank visibility");
+    }
+
     private void CheckDefaultCredentialsAndSecretValidator()
     {
         Check(AdminBootstrap.DefaultAdminPassword == "P@ssw0rd"
@@ -314,6 +358,49 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
             && !DatabaseBootstrapper.IsValidIdentifier("db-name")
             && !DatabaseBootstrapper.IsValidIdentifier(new string('a', 64)),
             "database identifier rejects empty, leading digit, injection, dash and 64-char inputs");
+    }
+
+    private void CheckDashboardWorkflow()
+    {
+        static WorkflowStepState[] States(DashboardQuestionMetrics? questions, DashboardExamMetrics? exam)
+            => [.. DashboardWorkflow.BuildSteps(questions, exam).Select(s => s.State)];
+        static DashboardExamMetrics Exam(int published = 0, int draft = 0, int closed = 0, int released = 0, int pendingReview = 0)
+            => new(published, draft, closed, released, 0, 0, pendingReview, null);
+        static DashboardQuestionMetrics Bank(int banks, int published)
+            => new(banks, published, 0, 0, 0, 0);
+
+        Check(States(null, null).SequenceEqual(
+                [WorkflowStepState.Current, WorkflowStepState.Upcoming, WorkflowStepState.Upcoming, WorkflowStepState.Upcoming]),
+            "workflow starts at step 01 when the database is empty");
+        Check(States(Bank(2, 40), Exam()).SequenceEqual(
+                [WorkflowStepState.Completed, WorkflowStepState.Current, WorkflowStepState.Upcoming, WorkflowStepState.Upcoming]),
+            "workflow advances to step 02 once questions exist but no exam task does");
+        Check(States(Bank(1, 10), Exam(draft: 3)).SequenceEqual(
+                [WorkflowStepState.Completed, WorkflowStepState.Current, WorkflowStepState.Upcoming, WorkflowStepState.Upcoming]),
+            "draft-only tasks keep step 02 current");
+        Check(States(Bank(1, 10), Exam(published: 2, pendingReview: 5)).SequenceEqual(
+                [WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Current, WorkflowStepState.Upcoming]),
+            "pending reviews move step 03 to current");
+        Check(States(Bank(1, 10), Exam(published: 2)).SequenceEqual(
+                [WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Current, WorkflowStepState.Upcoming]),
+            "published tasks without closed exams keep step 03 current");
+        Check(States(Bank(1, 10), Exam(closed: 2)).SequenceEqual(
+                [WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Current]),
+            "closed unpublished exams move step 04 to current");
+        Check(States(Bank(1, 10), Exam(released: 4)).SequenceEqual(
+                [WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Completed, WorkflowStepState.Completed]),
+            "released exams with nothing pending complete the whole rail");
+
+        var steps = DashboardWorkflow.BuildSteps(Bank(3, 120), Exam(published: 2, draft: 1, pendingReview: 4));
+        Check(steps.Count == 4
+                && steps.Select(s => s.Number).SequenceEqual(["01", "02", "03", "04"])
+                && steps.Select(s => s.Href).SequenceEqual(
+                    ["/content/banks", "/exams/quick-publish", "/exams/reviews", "/exams/publication"]),
+            "workflow rail keeps four numbered steps with stable hrefs");
+        Check(steps[0].Count == "3 题库 · 120 题" && steps[2].Count == "4 份待复核",
+            "workflow counts render live metrics instead of hard-coded text");
+        Check(DashboardWorkflow.BuildSteps(null, null)[0].Count == "题库与随机抽题",
+            "workflow falls back to guidance text when metrics are unavailable");
     }
 
     private static bool ThrowsInvalidOperation(Action action)

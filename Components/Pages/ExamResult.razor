@@ -15,7 +15,7 @@
     }
     else
     {
-        <PageHeader Title="@_result.TaskTitle" Description="@($"第 {_result.AttemptNo} 次作答结果")">
+        <PageHeader Title="@_result.TaskTitle" Description="@($"第 {_result.AttemptNo} 次作答结果")" InlineDescription="true">
             <Actions><button type="button" class="btn btn-secondary" disabled="@_loading" @onclick="LoadAsync"><Icon Name="refresh" />刷新成绩</button><a class="btn btn-secondary" href="/exams/my"><Icon Name="arrow-left" />我的考试</a></Actions>
         </PageHeader>
         @if (!_result.IsPublished)

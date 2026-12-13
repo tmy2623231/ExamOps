@@ -12,7 +12,7 @@
     <section class="card exam-toolbar" aria-label="复核筛选">
         <div class="field"><label for="review-type">复核类型</label><select id="review-type" class="select" @bind="_reviewType" @bind:after="FiltersChangedAsync"><option value="">全部类型</option><option value="@ReviewTypes.FormatAnomaly">格式异常</option><option value="@ReviewTypes.Dispute">判分异议</option><option value="@ReviewTypes.VoidRequest">作废申请</option></select></div>
         <div class="field"><label for="review-attempt">答卷 ID</label><input id="review-attempt" class="input" type="number" min="1" value="@_attemptId" @oninput="OnAttemptInputAsync" placeholder="可选" /></div>
-        <p class="field-hint">仅显示包含客观题且存在异常或复核记录的已交卷答卷。</p>
+        <span class="field-hint">筛选范围 <InfoTip Text="仅显示包含客观题且存在异常或复核记录的已交卷答卷" Label="筛选说明" /></span>
         <button type="button" class="btn btn-secondary" @onclick="ClearAsync"><Icon Name="refresh" />重置</button>
     </section>
     @if (_loading)

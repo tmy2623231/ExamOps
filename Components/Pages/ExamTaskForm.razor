@@ -12,7 +12,7 @@
 @if (!string.IsNullOrWhiteSpace(Error)) { <Alert Kind="danger" Message="@Error" /> }
 
 <form class="card exam-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
-    <header class="card-header"><h2 class="card-title">@(IsCreate ? "草稿信息" : "编辑草稿")</h2><span class="field-hint">@(IsCreate ? "创建后可继续修改，发布前不会下发。" : "仅草稿状态可保存。")</span></header>
+    <header class="card-header"><div class="exam-section-title-row"><h2 class="card-title">@(IsCreate ? "草稿信息" : "编辑草稿")</h2><InfoTip Text="@(IsCreate ? "创建后可继续修改，发布前不会下发。" : "仅草稿状态可保存。")" Label="草稿说明" /></div></header>
     <div class="card-body">
         <div class="form-grid">
             @if (IsCreate)

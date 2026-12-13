@@ -4,9 +4,7 @@
 @inject RoleService Service
 @inject ILogger<Roles> Logger
 
-<PageHeader Title="角色权限" Description="角色由部署侧维护；分配用户时再按角色规则限定部门数据范围。" />
-
-<Alert Kind="info" Message="角色定义与权限项只读。需要调整职责或权限时，请通过部署种子变更并重新签发受影响用户的登录状态。" />
+<PageHeader Title="角色权限" Description="角色定义与权限项只读；由部署侧维护，分配用户时再按角色规则限定部门数据范围。需要调整职责或权限时，请通过部署种子变更并重新签发受影响用户的登录状态。" />
 
 @if (_loading)
 {

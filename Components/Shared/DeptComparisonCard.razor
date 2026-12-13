@@ -2,9 +2,9 @@
 
 <section class="ux u175 card" aria-label="@Title">
     <div class="u175-head">
-        <div>
+        <div class="u175-title-row">
             <h2 class="card-title">@Title</h2>
-            <p class="field-hint u175-sub">对比各部门参考完成率与全员覆盖率</p>
+            <InfoTip Text="对比各部门实际完成人次占比与全员覆盖比例" Label="指标说明" />
         </div>
         <button type="button" class="u175-norm" aria-pressed="@(_countView ? "true" : "false")" @onclick="ToggleView">
             @(_countView ? "切回百分比" : "看绝对人次")

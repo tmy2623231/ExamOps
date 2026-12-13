@@ -3,7 +3,6 @@
 @using ExamOps.Model.Dtos
 @inject OrganizationService Service
 @inject ExamOps.Infra.Ui.ToastService Toasts
-@inject IJSRuntime JS
 @inject ILogger<Departments> Logger
 
 <PageHeader Title="部门与组织模板" Description="维护单组织下的部门树，或从行业模板一键快速初始化部门结构。">
@@ -135,7 +134,21 @@ else
     </FooterContent>
 </Modal>
 
+<Modal IsOpen="_confirmOpen" Title="@(_pendingToggle is { IsActive: true } ? "停用部门" : "启用部门")" OnClose="CloseConfirm">
+    <ChildContent>
+        <p class="exam-confirm-copy">@(_pendingToggle is { IsActive: true }
+            ? $"确认停用“{_pendingToggle.Name}”？停用后该部门下的用户与考试安排将受到影响。"
+            : $"确认启用“{_pendingToggle?.Name}”？")</p>
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn btn-secondary" disabled="@_busy" @onclick="CloseConfirm">取消</button>
+        <button type="button" class="btn @(_pendingToggle is { IsActive: true } ? "btn-danger" : "btn-primary")" disabled="@_busy" @onclick="ConfirmToggleAsync">@(_pendingToggle is { IsActive: true } ? "确认停用" : "确认启用")</button>
+    </FooterContent>
+</Modal>
+
 @code {
+    private bool _confirmOpen;
+    private DepartmentRow? _pendingToggle;
     private IReadOnlyList<DepartmentRow> _rows = [];
     private IReadOnlyList<DepartmentTemplatePreset> _templates = [];
     private IReadOnlyList<TemplateRadioCards.RadioCardOption> _templateOptions = [];
@@ -253,10 +266,22 @@ else
         finally { _busy = false; }
     }
 
-    private async Task ToggleAsync(DepartmentRow row)
+    private void ToggleAsync(DepartmentRow row)
     {
+        _pendingToggle = row;
+        _confirmOpen = true;
+    }
+
+    private void CloseConfirm()
+    {
+        _confirmOpen = false;
+        _pendingToggle = null;
+    }
+
+    private async Task ConfirmToggleAsync()
+    {
+        if (_pendingToggle is not { } row) return;
         var activating = !row.IsActive;
-        if (!activating && !await JS.InvokeAsync<bool>("confirm", $"确认停用“{row.Name}”？")) return;
         _busy = true;
         _message = null;
         try
@@ -270,7 +295,7 @@ else
             Logger.LogError(ex, "切换部门状态失败");
             Show("部门状态更新失败，请稍后重试。", "danger");
         }
-        finally { _busy = false; }
+        finally { _busy = false; CloseConfirm(); }
     }
 
     private void Show(string message, string kind) { _message = message; _messageKind = kind; }

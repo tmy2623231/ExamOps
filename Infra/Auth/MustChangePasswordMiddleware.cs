@@ -46,6 +46,7 @@ public static class MustChangePasswordMiddleware
     // 放行前缀必须覆盖 /Components 与 /_content：colocated .razor.js 静态模块否则会被 302，首次登录强制改密页白屏。
     internal static bool IsAllowedPath(PathString path)
         => path.StartsWithSegments("/account/password")
+        || path.StartsWithSegments("/auth/login")
         || path.StartsWithSegments("/login")
         || path.StartsWithSegments("/logout")
         || path.StartsWithSegments("/health")

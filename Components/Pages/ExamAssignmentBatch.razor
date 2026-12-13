@@ -28,7 +28,7 @@
             </dl>
         </section>
         <section class="card exam-spaced">
-            <header class="exam-section-head"><div><h2>处理明细</h2><p>成功和跳过行不会在重试时重新创建。</p></div><button type="button" class="btn btn-primary" disabled="@(!CanRetry || _busy)" @onclick="OpenRetry"><Icon Name="refresh" />重试失败行</button></header>
+            <header class="exam-section-head"><div class="exam-section-title-row"><h2>处理明细</h2><InfoTip Text="成功和跳过行不会在重试时重新创建。" Label="处理明细说明" /></div><button type="button" class="btn btn-primary" disabled="@(!CanRetry || _busy)" @onclick="OpenRetry"><Icon Name="refresh" />重试失败行</button></header>
             @if (!CanRetry) { <p class="exam-inline-note">仅“失败”或“部分失败”且仍有失败记录的批次可重试；服务器还会校验任务必须已发布，重试需要分配创建权限。</p> }
             @if (_detail.Rows.Items.Count == 0)
             {

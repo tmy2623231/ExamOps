@@ -72,7 +72,7 @@
         <span class="u040-avatar" aria-hidden="true">@GetInitial()</span>
         <span class="u040-me-copy">
             <strong>@(CurrentUser.DisplayName ?? "已登录用户")</strong>
-            <small>@_roleSummary</small>
+            <small>@FooterLine</small>
         </span>
     </div>
 </nav>
@@ -87,7 +87,12 @@
     private bool _needsHighlightSync;
     private string _currentPath = "/";
     private string? _activeHref;
-    private string _roleSummary = $"SQL-first · v{SchemaVersion.Expected}";
+    private string _roleSummary = "";
+
+    private string FooterLine =>
+        string.Equals(_roleSummary, CurrentUser.DisplayName, StringComparison.Ordinal)
+            ? (CurrentUser.Username ?? "")
+            : _roleSummary;
     private List<NavGroup> _groups = [];
     private readonly HashSet<string> _expandedGroups = new(StringComparer.Ordinal);
 

@@ -29,7 +29,7 @@ public sealed class DashboardService(
 
         DashboardExamMetrics? examMetrics = null;
         IReadOnlyList<DashboardTaskItem> recentTasks = [];
-        IReadOnlyList<DateTime> submissionDates = [];
+        IReadOnlyList<DashboardSubmissionBucket> submissionBuckets = [];
         if (!isCandidateOnly && currentUser.HasPermission(Permissions.ExamTaskRead))
         {
             var deptIds = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamTaskRead);
@@ -37,7 +37,7 @@ public sealed class DashboardService(
             var examData = await dashboard.GetExamOverviewAsync(uow.Db, deptIds, assigned);
             examMetrics = examData.Metrics;
             recentTasks = examData.RecentTasks;
-            submissionDates = await dashboard.GetRecentSubmissionDatesAsync(uow.Db, deptIds, assigned, clock.UtcNow.AddMonths(-11));
+            submissionBuckets = await dashboard.GetRecentSubmissionBucketsAsync(uow.Db, deptIds, assigned, clock.UtcNow.AddMonths(-11));
         }
         // 组织概览按权限条件化加载：含 org.* 的系统角色（考生等）无需此卡片，避免每次进首页都白跑 3 次冗余查询。
         else if (currentUser.HasAnyPermission(Permissions.DepartmentRead, Permissions.UserRead, Permissions.RoleAssign))
@@ -61,8 +61,7 @@ public sealed class DashboardService(
 
         var localToday = TimeFormat.ToLocal(clock.UtcNow).Date;
         var todayStartUtc = clock.UtcNow.Date;
-        var localDates = submissionDates.Select(d => TimeFormat.ToLocal(d).Date).ToList();
-        var (lineSeries, barSeries) = BuildChartSeries(localToday, localDates, recentTasks, questionMetrics, examMetrics);
+        var (lineSeries, barSeries) = BuildChartSeries(localToday, submissionBuckets, recentTasks, questionMetrics, examMetrics);
 
         IReadOnlyList<DashboardDeptRailItem> deptRails = [];
         if (!isCandidateOnly && currentUser.HasAnyPermission(Permissions.DepartmentRead, Permissions.ExamTaskRead))
@@ -71,16 +70,22 @@ public sealed class DashboardService(
             deptRails = await dashboard.GetDepartmentRailsAsync(uow.Db, deptScope);
         }
 
+        var canReadAudit = currentUser.HasPermission(Permissions.AuditRead);
         IReadOnlyList<DashboardAuditTimelineItem> auditTimeline = [];
-        if (!isCandidateOnly)
+        if (!isCandidateOnly && canReadAudit)
         {
-            var rawAudits = await dashboard.GetRecentAuditEventsAsync(uow.Db);
+            // 非全局视野只取本人审计，杜绝向部门用户泄漏他人或平台级日志。
+            var rawAudits = scope.HasGlobalAccess(Permissions.AuditRead)
+                ? await dashboard.GetRecentAuditEventsAsync(uow.Db)
+                : await dashboard.GetRecentAuditEventsAsync(uow.Db, userId);
             auditTimeline = rawAudits.Select(MapAuditTimeline).ToList();
         }
 
         var radarItems = BuildRadarItems(examMetrics, questionMetrics, recentTasks);
         var questionMeterSegments = BuildQuestionMeterSegments(questionMetrics);
-        var systemPulse = await dashboard.GetSystemPulseAsync(uow.Db, todayStartUtc);
+        DashboardSystemPulseDto? systemPulse = null;
+        if (!isCandidateOnly && (canReadAudit || currentUser.Roles.Any(r => RoleCodes.IsAdmin(r.Code))))
+            systemPulse = await dashboard.GetSystemPulseAsync(uow.Db, todayStartUtc);
 
         return new DashboardOverviewDto(
             currentUser.DisplayName ?? currentUser.Username ?? "用户",
@@ -170,29 +175,38 @@ public sealed class DashboardService(
 
     private static (IReadOnlyList<DashboardSeriesDto> Line, IReadOnlyList<DashboardSeriesDto> Bar) BuildChartSeries(
         DateTime localToday,
-        IReadOnlyList<DateTime> submissionDates,
+        IReadOnlyList<DashboardSubmissionBucket> submissionBuckets,
         IReadOnlyList<DashboardTaskItem> recentTasks,
         DashboardQuestionMetrics? questions,
         DashboardExamMetrics? exams)
     {
+        // 小时桶按本地日期聚合为按天计数，桶内 Count 累加而非重复计 1。
+        var dailyCounts = new Dictionary<DateTime, int>();
+        foreach (var bucket in submissionBuckets)
+        {
+            var day = TimeFormat.ToLocal(bucket.BucketUtc).Date;
+            dailyCounts.TryGetValue(day, out var current);
+            dailyCounts[day] = current + bucket.Count;
+        }
+
         var day7 = Enumerable.Range(0, 7).Select(i =>
         {
             var d = localToday.AddDays(i - 6);
-            var cnt = submissionDates.Count(x => x == d);
+            var cnt = dailyCounts.GetValueOrDefault(d);
             return new DashboardChartPoint(d.ToString("MM/dd"), d.ToString("yyyy-MM-dd"), cnt);
         }).ToArray();
 
         var day14 = Enumerable.Range(0, 14).Select(i =>
         {
             var d = localToday.AddDays(i - 13);
-            var cnt = submissionDates.Count(x => x == d);
+            var cnt = dailyCounts.GetValueOrDefault(d);
             return new DashboardChartPoint(d.ToString("M/d"), d.ToString("yyyy-MM-dd"), cnt);
         }).ToArray();
 
         var month6 = Enumerable.Range(0, 6).Select(i =>
         {
             var m = new DateTime(localToday.Year, localToday.Month, 1).AddMonths(i - 5);
-            var cnt = submissionDates.Count(x => x.Year == m.Year && x.Month == m.Month);
+            var cnt = dailyCounts.Where(x => x.Key.Year == m.Year && x.Key.Month == m.Month).Sum(x => x.Value);
             return new DashboardChartPoint($"{m.Month}月", m.ToString("yyyy年MM月"), cnt);
         }).ToArray();
 

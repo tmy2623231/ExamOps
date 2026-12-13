@@ -10,8 +10,7 @@
     </PageHeader>
     @if (!string.IsNullOrWhiteSpace(_message)) { <Alert Kind="@_messageKind" Message="@_message" Dismissible="true" /> }
     <section class="card exam-toolbar" aria-label="选择考试任务">
-        <div class="field"><label for="publication-task">考试任务</label><select id="publication-task" class="select" value="@_taskId" @onchange="TaskChangedAsync"><option value="">请选择任务</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title · @ExamLabels.ResultStatus(task.ResultStatus)</option> }</select></div>
-        <p class="field-hint">只显示当前账号有公布权限且在数据范围内的任务。</p>
+        <div class="field"><label for="publication-task">考试任务 <InfoTip Text="只显示当前账号有公布权限且在数据范围内的任务。" Label="任务范围说明" /></label><select id="publication-task" class="select" value="@_taskId" @onchange="TaskChangedAsync"><option value="">请选择任务</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title · @ExamLabels.ResultStatus(task.ResultStatus)</option> }</select></div>
     </section>
 
     @if (_loading)
@@ -28,7 +27,7 @@
     }
     else
     {
-        <div class="exam-detail-grid">
+        <div class="exam-detail-grid exam-detail-grid--full">
             <div class="exam-stack">
                 <section class="card">
                     <header class="exam-section-head"><div><h2>@_task.Title</h2><p>任务 #@_task.Id · 行版本 @_task.RowVersion</p></div><span class="badge @(_task.ResultStatus == "Published" ? "badge-success" : _task.ResultStatus == "Withdrawn" ? "badge-warning" : "badge-neutral")">@ExamLabels.ResultStatus(_task.ResultStatus)</span></header>
@@ -43,7 +42,7 @@
                     @if (!string.IsNullOrWhiteSpace(_task.ResultWithdrawReason)) { <p class="exam-inline-note">撤回原因：@_task.ResultWithdrawReason</p> }
                 </section>
                 <section class="card">
-                    <header class="exam-section-head"><h2>公布操作</h2></header>
+                    <header class="exam-section-head"><div class="exam-section-title-row"><h2>公布操作</h2><InfoTip Text="Latest / First / Highest / Average 均按每个安排的有效答卷计算最终分；无有效答卷时最终分为空。发布后不可直接调分或追加复核，需先撤回成绩。" Label="公布口径说明" /></div></header>
                     <div class="card-body">
                         @if (_task.ResultStatus == "Published")
                         {
@@ -68,18 +67,10 @@
                     </div>
                 </section>
             </div>
-            <aside class="card">
-                <header class="exam-section-head"><div><h2>口径说明</h2></div></header>
-                <div class="exam-inline-note exam-stack">
-                    <p>Latest / First / Highest / Average 均按每个安排的有效答卷计算最终分。</p>
-                    <p>无有效答卷时最终分为空，不会伪造为 0 分。</p>
-                    <p>发布后不可直接调分或追加复核；需先撤回成绩。</p>
-                </div>
-            </aside>
         </div>
 
         <section class="card exam-spaced">
-            <header class="exam-section-head"><div><h2>发布历史</h2><p>快照内容不可变；哈希用于核对发布载荷。</p></div></header>
+            <header class="exam-section-head"><div class="exam-section-title-row"><h2>发布历史</h2><InfoTip Text="快照内容不可变，哈希用于核对发布载荷；撤回后重新发布会追加新批次。" Label="发布历史说明" /></div></header>
             @if (_history.Count == 0)
             {
                 <EmptyState Title="暂无发布批次" Description="首次发布成功后，这里会显示批次、计分人数、发布时间与载荷哈希。" IconName="paper" />

@@ -34,7 +34,7 @@
                         <label class="checkbox-row"><input type="checkbox" checked="@_userIds.Contains(user.Id)" @onchange="e => ToggleUser(user.Id, e.Value)" /><span class="checkbox-copy"><strong>@user.DisplayName</strong><small>@user.Username · @user.PrimaryDepartmentName</small></span></label>
                     }
                 </div>
-                <p class="field-hint">每次显示前 20 个匹配考生，可按姓名或账号缩小范围。</p>
+                <p class="field-hint">匹配考生 <InfoTip Text="每次显示前 20 个匹配考生，可按姓名或账号缩小范围" Label="搜索说明" /></p>
             }
             <fieldset class="selection-fieldset">
                 <legend>旧安排处理</legend>

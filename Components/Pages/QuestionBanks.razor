@@ -73,7 +73,7 @@ else
     <div class="bank-workspace">
         <section class="card bank-detail" aria-labelledby="category-title">
             <header class="card-header">
-                <div><h2 id="category-title" class="card-title">分类树</h2><p class="field-hint">@(_selectedBank?.Name ?? "请选择题库")</p></div>
+                <div><h2 id="category-title" class="card-title">分类树 <InfoTip Text="分类仅属于当前题库，可建立根分类与多级子分类；停用分类不会删除其下题目。" Label="分类树说明" /></h2><p class="field-hint">@(_selectedBank?.Name ?? "请选择题库")</p></div>
                 @if (_canManageSelected)
                 {
                     <button type="button" class="btn btn-secondary btn-sm" @onclick="() => CreateCategory(null)"><Icon Name="plus" />新建分类</button>
@@ -114,7 +114,7 @@ else
         @if (!string.IsNullOrWhiteSpace(_editorError)) { <Alert Kind="danger" Message="@_editorError" /> }
         <div class="field"><label for="bank-name">题库名称</label><input id="bank-name" class="input" @bind="_bankName" maxlength="200" autocomplete="off" /></div>
         <div class="field"><label for="bank-department">所属部门</label><select id="bank-department" class="select" @bind="_bankDepartmentId" disabled="@(_editingBank is not null)"><option value="0">请选择部门</option>@foreach (var department in _departments.Where(x => _createDepartmentIds.Contains(x.Id))) { <option value="@department.Id">@department.Name</option> }</select></div>
-        <label class="checkbox-row"><input type="checkbox" @bind="_bankIsShared" /><span>共享给所属部门的子部门（只读）</span></label>
+        <div class="exam-section-title-row"><label class="checkbox-row"><input type="checkbox" @bind="_bankIsShared" /><span>共享给所属部门的子部门（只读）</span></label><InfoTip Text="勾选后，所属部门的全部子部门可只读使用本题库；不勾选则仅所属部门可见。" Label="共享范围说明" /></div>
         @if (!string.IsNullOrWhiteSpace(_departmentError)) { <Alert Kind="warning" Message="@_departmentError" /> }
     </ChildContent>
     <FooterContent><button type="button" class="btn btn-secondary" @onclick="CloseBankEditor">取消</button><button type="button" class="btn btn-primary" disabled="@_busy" @onclick="SaveBankAsync">@(_busy ? "正在保存…" : "保存")</button></FooterContent>

@@ -1,0 +1,46 @@
+<!-- Lucian UX/UI Prompt #437 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#437 -->
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<span @ref="_host" class="ux u437-tip-host" data-infotip data-placement="@Placement">
+    <button type="button" class="u437-trigger" aria-label="@Label" aria-expanded="false" aria-describedby="@_tipId">?</button>
+    <span id="@_tipId" class="u437-bubble" role="tooltip">@Text<i class="u437-arrow" aria-hidden="true"></i></span>
+</span>
+
+@code {
+    private ElementReference _host;
+    private IJSObjectReference? _module;
+    private bool _disposed;
+    private readonly string _tipId = "u437-tip-" + Guid.NewGuid().ToString("N");
+
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "说明";
+    [Parameter] public string Placement { get; set; } = "top";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import",
+                $"./Components/Shared/InfoTip.razor.js?v={ExamOps.Infra.StaticAssets.Version}");
+            if (_disposed) { await _module.DisposeAsync(); return; }
+            await _module.InvokeVoidAsync("init", _host);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_module is null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("dispose", _host);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+}

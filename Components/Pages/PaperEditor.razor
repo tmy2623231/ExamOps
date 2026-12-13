@@ -63,7 +63,7 @@ else
                         <div class="form-grid">
                             <div class="field field-full"><label for="paper-title">试卷名称</label><input id="paper-title" class="input" @bind="_title" @bind:after="MarkDirty" maxlength="200" autocomplete="off" disabled="@_readOnly" /></div>
                             <div class="field"><label for="paper-duration">考试时长（分钟）</label><input id="paper-duration" class="input" type="number" min="1" max="600" step="1" inputmode="numeric" @bind="_durationText" @bind:after="MarkDirty" disabled="@_readOnly" /></div>
-                            <div class="field"><span class="field-label">当前查看版本</span><strong>v@(_detail.VersionNo) · @VersionLabel(_detail.VersionStatus)</strong><span class="field-hint">@(_detail.VersionStatus == "Draft" ? "草稿内容保存后才会发布。" : "历史已发布版本只读，可复制为新草稿后修改。")</span></div>
+                            <div class="field"><span class="field-label">当前查看版本</span><strong>v@(_detail.VersionNo) · @VersionLabel(_detail.VersionStatus)</strong> <InfoTip Text="@(_detail.VersionStatus == "Draft" ? "草稿内容保存后才会发布。" : "历史已发布版本只读，可复制为新草稿后修改。")" Label="版本说明" /></div>
                         </div>
                     </div>
                 </form>

@@ -18,7 +18,7 @@
     }
     else if (_detail.Status != "InProgress")
     {
-        <PageHeader Title="@_detail.TaskTitle" Description="本次作答已结束，答案不可再修改。">
+        <PageHeader Title="@_detail.TaskTitle" Description="本次作答已结束，答案不可再修改。" InlineDescription="true">
             <Actions><a class="btn btn-secondary" href="/exams/my"><Icon Name="arrow-left" />我的考试</a><a class="btn btn-primary" href="/exams/results/@_detail.Id">查看考试结果<Icon Name="arrow-right" /></a></Actions>
         </PageHeader>
         <section class="card card-body"><span class="badge @ExamLabels.BadgeClass(_detail.Status)">@ExamLabels.AttemptStatus(_detail.Status)</span><p class="exam-confirm-copy mt-0">交卷时间：@TimeFormat.Display(_detail.SubmittedAt)</p></section>

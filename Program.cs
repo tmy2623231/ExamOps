@@ -275,6 +275,57 @@ app.UseRateLimiter();
 app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapControllers();
+
+// 静态 SSR 登录：用最小 API 返回纯净 302，绝不在渲染期抛 NavigationException。
+static bool IsLocalReturnUrl(string? url)
+    => !string.IsNullOrWhiteSpace(url) && url.StartsWith('/') && !url.StartsWith("//") && !url.Contains('\\');
+
+static string BuildLoginErrorUrl(string code, string? returnUrl)
+{
+    var safeCode = code switch
+    {
+        "empty" or "invalid" or "disabled" or "throttled" => code,
+        _ => "invalid"
+    };
+    var query = $"error={safeCode}";
+    if (IsLocalReturnUrl(returnUrl))
+        query += $"&returnUrl={Uri.EscapeDataString(returnUrl!)}";
+    return $"/login?{query}";
+}
+
+app.MapPost("/auth/login", async (HttpContext httpContext, [FromForm] string? username,
+    [FromForm] string? password, [FromForm] string? rememberMe, [FromForm] string? returnUrl,
+    [FromForm] string? __RequestVerificationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(username) || username.Length > 64 || string.IsNullOrEmpty(password))
+        return Results.LocalRedirect(BuildLoginErrorUrl("empty", returnUrl));
+
+    var services = httpContext.RequestServices;
+    var result = await services.GetRequiredService<AuthService>().LoginAsync(
+        username, password,
+        httpContext.Connection.RemoteIpAddress?.ToString(),
+        httpContext.Request.Headers.UserAgent.ToString());
+    if (!result.IsSuccess || result.Value is null)
+    {
+        var code = result.Code switch
+        {
+            "LOGIN_THROTTLED" => "throttled",
+            "ACCOUNT_DISABLED" => "disabled",
+            _ => "invalid"
+        };
+        return Results.LocalRedirect(BuildLoginErrorUrl(code, returnUrl));
+    }
+
+    var persistent = string.Equals(rememberMe, "true", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(rememberMe, "on", StringComparison.OrdinalIgnoreCase);
+    var preparer = services.GetRequiredService<SignInPreparer>();
+    var principal = preparer.CreatePrincipal(result.Value);
+    var authProps = preparer.CreateAuthProperties(persistent);
+    await httpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
+    var destination = result.Value.MustChangePassword ? "/account/password" : (IsLocalReturnUrl(returnUrl) ? returnUrl! : "/");
+    return Results.LocalRedirect(destination);
+}).AllowAnonymous().RequireRateLimiting("login");
+
 app.MapPost("/logout", async (HttpContext httpContext, [FromForm] string? __RequestVerificationToken) =>
 {
     await httpContext.RequestServices.GetRequiredService<AuthService>().LogoutAsync();

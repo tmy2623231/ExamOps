@@ -31,7 +31,7 @@ else
     <div class="question-editor-layout">
         <form id="question-editor-form" class="card question-editor-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <header class="card-header">
-                <div class="editor-heading"><h2 class="card-title">题目内容</h2>@if (!string.IsNullOrWhiteSpace(_status)) { <span class="badge @StatusClass(_status)">@StatusLabel(_status)</span> }</div>
+                <div class="editor-heading"><h2 class="card-title">题目内容 <InfoTip Text="题干、选项与标准答案保存为草稿版本；发布后的版本不可直接修改，可复制为新草稿再编辑。" Label="题目内容说明" /></h2>@if (!string.IsNullOrWhiteSpace(_status)) { <span class="badge @StatusClass(_status)">@StatusLabel(_status)</span> }</div>
                 @if (Id.HasValue) { <span class="field-hint">题目 ID：@Id</span> }
             </header>
             <div class="card-body">

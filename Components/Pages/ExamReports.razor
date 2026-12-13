@@ -26,14 +26,10 @@
         </div>
     </section>
     <section class="card exam-toolbar" aria-label="报表筛选">
-        <div class="field"><label for="report-task">考试任务</label><select id="report-task" class="select" value="@_taskId" @onchange="TaskChangedAsync"><option value="">@(_type == ReportTypes.DepartmentCompare ? "全部可见任务" : "请选择任务")</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title</option> }</select></div>
+        <div class="field"><label for="report-task">考试任务 <InfoTip Text="@ReportHint()" Label="报表口径说明" /></label><select id="report-task" class="select" value="@_taskId" @onchange="TaskChangedAsync"><option value="">@(_type == ReportTypes.DepartmentCompare ? "全部可见任务" : "请选择任务")</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title</option> }</select></div>
         @if (_type == ReportTypes.Questions)
         {
             <div class="field"><label for="report-question">题目版本 ID</label><input id="report-question" class="input" type="number" min="1" @bind="_questionVersionId" @bind:after="ResetExportMetadata" placeholder="留空查看任务全部题目" /></div>
-        }
-        else
-        {
-            <p class="field-hint">@ReportHint()</p>
         }
         <button type="button" class="btn btn-secondary" disabled="@_loading" @onclick="LoadAsync"><Icon Name="refresh" />查询</button>
     </section>
@@ -91,7 +87,6 @@
     {
         <section class="card"><EmptyState Title="选择报表范围" Description="除部门对比外，其他报表需要选择一个考试任务。" IconName="paper" /></section>
     }
-    <p class="field-hint exam-spaced">成绩分布、及格率和成绩明细读取当前已发布快照；成绩撤回后立即隐藏。导出文件默认 24 小时过期。</p>
 </div>
 
 @code {

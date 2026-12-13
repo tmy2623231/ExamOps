@@ -61,17 +61,17 @@ public sealed class DashboardRepository
                                     select att.Id)
                 .CountAsync();
 
-            var releaseStats = await (from t in db.ExamTasks.AsNoTracking()
-                                      join r in db.ResultReleases.AsNoTracking() on t.ResultReleaseId equals r.Id
-                                      join item in db.ResultReleaseItems.AsNoTracking() on r.Id equals item.ReleaseId
-                                      where scopedTaskIds.Contains(t.Id) && t.ResultStatus == "Published" && item.Passed != null
-                                      select item.Passed!.Value)
-                .ToListAsync();
+            var releaseAgg = await (from t in db.ExamTasks.AsNoTracking()
+                                    join r in db.ResultReleases.AsNoTracking() on t.ResultReleaseId equals r.Id
+                                    join item in db.ResultReleaseItems.AsNoTracking() on r.Id equals item.ReleaseId
+                                    where scopedTaskIds.Contains(t.Id) && t.ResultStatus == "Published" && item.Passed != null
+                                    group item by 1 into g
+                                    select new { Total = g.Count(), Passed = g.Count(x => x.Passed == true) })
+                .FirstOrDefaultAsync();
 
-            if (releaseStats.Count > 0)
+            if (releaseAgg is not null && releaseAgg.Total > 0)
             {
-                var passed = releaseStats.Count(x => x);
-                avgPassRate = Math.Round(passed * 100m / releaseStats.Count, 1);
+                avgPassRate = Math.Round(releaseAgg.Passed * 100m / releaseAgg.Total, 1);
             }
         }
 
@@ -127,8 +127,14 @@ public sealed class DashboardRepository
 
     public async Task<DashboardQuestionMetrics> GetQuestionOverviewAsync(ExamDbContext db, IReadOnlyList<long>? departmentIds)
     {
-        var bankQuery = db.QuestionBanks.AsNoTracking()
-            .Where(b => departmentIds == null || departmentIds.Contains(b.DepartmentId) || b.IsShared);
+        // 与 QuestionRepository.VisibleBanks 同口径：共享题库仅对祖先部门子树可见，禁止无条件 || b.IsShared。
+        var bankQuery = departmentIds is null
+            ? db.QuestionBanks.AsNoTracking()
+            : db.QuestionBanks.AsNoTracking().Where(b =>
+                departmentIds.Contains(b.DepartmentId)
+                || (b.IsShared && db.Departments.Any(target =>
+                    departmentIds.Contains(target.Id)
+                    && db.Departments.Any(owner => owner.Id == b.DepartmentId && target.Path.StartsWith(owner.Path)))));
         var bankIds = await bankQuery.Select(b => b.Id).ToListAsync();
         if (bankIds.Count == 0)
             return new DashboardQuestionMetrics(0, 0, 0, 0, 0, 0);
@@ -148,7 +154,7 @@ public sealed class DashboardRepository
             qStats.Where(x => x.Type == "TrueFalse").Sum(x => x.Count));
     }
 
-    public async Task<IReadOnlyList<DateTime>> GetRecentSubmissionDatesAsync(
+    public async Task<IReadOnlyList<DashboardSubmissionBucket>> GetRecentSubmissionBucketsAsync(
         ExamDbContext db, IReadOnlyList<long>? departmentIds, IReadOnlyList<long> assignedTaskIds, DateTime sinceUtc)
     {
         var taskIds = await db.ExamTasks.AsNoTracking()
@@ -157,15 +163,26 @@ public sealed class DashboardRepository
             .ToListAsync();
         if (taskIds.Count == 0) return [];
 
-        return await (from att in db.ExamAttempts.AsNoTracking()
-                      join a in db.ExamAssignments.AsNoTracking() on att.AssignmentId equals a.Id
-                      where taskIds.Contains(a.TaskId)
-                            && a.RevokedAt == null
-                            && att.SubmittedAt != null
-                            && att.Status != "Voided"
-                            && att.SubmittedAt >= sinceUtc
-                      select att.SubmittedAt!.Value)
+        // 按 (Year, Month, Day, Hour) 在 PostgreSQL 侧分组计数，绝不把交卷明细拉进内存。
+        var rows = await (from att in db.ExamAttempts.AsNoTracking()
+                          join a in db.ExamAssignments.AsNoTracking() on att.AssignmentId equals a.Id
+                          where taskIds.Contains(a.TaskId)
+                                && a.RevokedAt == null
+                                && att.SubmittedAt != null
+                                && att.Status != "Voided"
+                                && att.SubmittedAt >= sinceUtc
+                          group att by new
+                          {
+                              att.SubmittedAt!.Value.Year,
+                              att.SubmittedAt!.Value.Month,
+                              att.SubmittedAt!.Value.Day,
+                              att.SubmittedAt!.Value.Hour
+                          } into g
+                          select new { g.Key.Year, g.Key.Month, g.Key.Day, g.Key.Hour, Count = g.Count() })
             .ToListAsync();
+
+        return rows.Select(r => new DashboardSubmissionBucket(
+            new DateTime(r.Year, r.Month, r.Day, r.Hour, 0, 0, DateTimeKind.Utc), r.Count)).ToList();
     }
 
     public async Task<IReadOnlyList<DashboardDeptRailItem>> GetDepartmentRailsAsync(
@@ -214,8 +231,9 @@ public sealed class DashboardRepository
     }
 
     public async Task<IReadOnlyList<(long Id, string Action, string ActorRole, string? ActorName, string EntityType, long? EntityId, DateTime CreatedAt)>> GetRecentAuditEventsAsync(
-        ExamDbContext db, int limit = 6)
+        ExamDbContext db, long? actorId = null, int limit = 6)
         => await (from ev in db.AuditEvents.AsNoTracking()
+                  where actorId == null || ev.ActorId == actorId
                   join u in db.Users.AsNoTracking() on ev.ActorId equals u.Id into users
                   from u in users.DefaultIfEmpty()
                   orderby ev.CreatedAt descending, ev.Id descending

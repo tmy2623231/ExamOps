@@ -17,7 +17,7 @@
     }
     else
     {
-        <PageHeader Title="@_row.TaskTitle" Description="@($"{_row.UserName} · {_row.DepartmentName} · 答卷 #{_row.AttemptId}")">
+        <PageHeader Title="@_row.TaskTitle" Description="@($"{_row.UserName} · {_row.DepartmentName} · 答卷 #{_row.AttemptId}")" InlineDescription="true">
             <Actions><button type="button" class="btn btn-secondary" @onclick="LoadAsync"><Icon Name="refresh" />刷新</button></Actions>
         </PageHeader>
         @if (!string.IsNullOrWhiteSpace(_message)) { <Alert Kind="@_messageKind" Message="@_message" Dismissible="true" /> }

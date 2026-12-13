@@ -1,5 +1,6 @@
 @page "/org/users"
 @attribute [Authorize(Policy = Permissions.UserRead)]
+@implements IAsyncDisposable
 @using ExamOps.Model.Enums
 @using ExamOps.Model.Common
 @using ExamOps.Model.Dtos
@@ -22,17 +23,17 @@
 <section class="card filter-bar" aria-label="用户筛选">
     <div class="filter-field filter-keyword">
         <label for="keyword">搜索账号或姓名</label>
-        <input id="keyword" class="input" placeholder="输入关键词" @bind="_keyword" />
+        <input id="keyword" class="input" placeholder="输入关键词" value="@_keyword" @oninput="OnKeywordInputAsync" />
     </div>
     <div class="filter-field">
         <label for="status-filter">账号状态</label>
-        <select id="status-filter" class="select" @bind="_status">
+        <select id="status-filter" class="select" @bind="_status" @bind:after="FilterChangedAsync">
             <option value="">全部状态</option><option value="Active">启用</option><option value="Disabled">停用</option>
         </select>
     </div>
     <div class="filter-field">
         <label for="department-filter">主部门</label>
-        <select id="department-filter" class="select" @bind="_departmentId">
+        <select id="department-filter" class="select" @bind="_departmentId" @bind:after="FilterChangedAsync">
             <option value="">全部部门</option>
             @foreach (var department in _departments) { <option value="@department.Id">@department.Name</option> }
         </select>
@@ -226,7 +227,23 @@ else
     </FooterContent>
 </Modal>
 
+<Modal IsOpen="_confirmOpen" Title="@ConfirmTitle" OnClose="CloseConfirm">
+    <ChildContent>
+        <p class="exam-confirm-copy">@(_pendingToggle is { Status: "Active" }
+            ? $"确认停用“{_pendingToggle.DisplayName}”的账号？停用后该账号将无法登录。"
+            : $"确认启用“{_pendingToggle?.DisplayName}”的账号？")</p>
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn btn-secondary" disabled="@_busy" @onclick="CloseConfirm">取消</button>
+        <button type="button" class="btn @(_pendingToggle is { Status: "Active" } ? "btn-danger" : "btn-primary")" disabled="@_busy" @onclick="ConfirmToggleAsync">@(_pendingToggle is { Status: "Active" } ? "确认停用" : "确认启用")</button>
+    </FooterContent>
+</Modal>
+
 @code {
+    private bool _confirmOpen;
+    private UserRow? _pendingToggle;
+    private CancellationTokenSource? _searchCancellation;
+    private string ConfirmTitle => _pendingToggle is { Status: "Active" } ? "停用用户" : "启用用户";
     private bool _importOpen;
     private bool _importing;
     private string? _importError;
@@ -340,8 +357,20 @@ else
         finally { _loading = false; }
     }
 
-    private async Task SearchAsync() { _pageIndex = 1; _message = null; await LoadAsync(); }
-    private async Task ClearAsync() { _keyword = ""; _status = ""; _departmentId = null; _pageIndex = 1; _message = null; await LoadAsync(); }
+    private async Task SearchAsync()
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = null;
+        _pageIndex = 1; _message = null; await LoadAsync();
+    }
+    private async Task ClearAsync()
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = null;
+        _keyword = ""; _status = ""; _departmentId = null; _pageIndex = 1; _message = null; await LoadAsync();
+    }
     private Task ChangePageAsync(int page) { _pageIndex = page; return LoadAsync(); }
 
     private void Create()
@@ -411,10 +440,22 @@ else
         finally { _busy = false; }
     }
 
-    private async Task ToggleAsync(UserRow user)
+    private void ToggleAsync(UserRow user)
     {
+        _pendingToggle = user;
+        _confirmOpen = true;
+    }
+
+    private void CloseConfirm()
+    {
+        _confirmOpen = false;
+        _pendingToggle = null;
+    }
+
+    private async Task ConfirmToggleAsync()
+    {
+        if (_pendingToggle is not { } user) return;
         var disabling = user.Status == "Active";
-        if (disabling && !await JS.InvokeAsync<bool>("confirm", $"确认停用“{user.DisplayName}”的账号？")) return;
         _busy = true;
         try
         {
@@ -427,7 +468,39 @@ else
             Logger.LogError(ex, "切换用户状态失败");
             Show("用户状态更新失败，请稍后重试。", "danger");
         }
-        finally { _busy = false; }
+        finally { _busy = false; CloseConfirm(); }
+    }
+
+    private async Task OnKeywordInputAsync(ChangeEventArgs args)
+    {
+        _keyword = args.Value?.ToString() ?? "";
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = new CancellationTokenSource();
+        var token = _searchCancellation.Token;
+        try
+        {
+            await Task.Delay(300, token);
+            _pageIndex = 1;
+            await LoadAsync();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task FilterChangedAsync()
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = null;
+        _pageIndex = 1;
+        await LoadAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = null;
     }
 
     private void Show(string message, string kind) { _message = message; _messageKind = kind; }

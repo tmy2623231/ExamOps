@@ -201,7 +201,7 @@
         if (!string.IsNullOrWhiteSpace(_expiresAt))
         {
             if (!DateTime.TryParseExact(_expiresAt, "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var local)) { _error = "请填写有效的授权有效期。"; return; }
-            expires = DateTime.SpecifyKind(local, DateTimeKind.Unspecified).ToUniversalTime();
+            expires = TimeFormat.FromLocalToUtc(local);
         }
         _busy = true; _error = null;
         try

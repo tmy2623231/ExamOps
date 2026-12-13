@@ -49,9 +49,14 @@ public sealed class UserService(
 
     public async Task<UserDetail?> GetDetailAsync(long id)
     {
+        await currentUser.LoadAsync();
         var detail = await users.GetDetailAsync(uow.Db, id);
-        if (detail?.PrimaryDepartmentId is { } departmentId
-            && !(await scope.EnsureDepartmentAccessAsync(departmentId, Permissions.UserRead)).IsSuccess) return null;
+        if (detail is null) return null;
+        if (detail.PrimaryDepartmentId is { } departmentId)
+        {
+            if (!(await scope.EnsureDepartmentAccessAsync(departmentId, Permissions.UserRead)).IsSuccess) return null;
+        }
+        else if (!scope.HasGlobalAccess(Permissions.UserRead)) return null;
         return detail;
     }
 
@@ -203,6 +208,8 @@ public sealed class UserService(
             return Result.Fail("无权修改用户", "PERMISSION_DENIED");
         var user = await users.GetTrackedAsync(uow.Db, id);
         if (user is null) return Result.Fail("用户不存在", "NOT_FOUND");
+        if (user.PrimaryDepartmentId is null && !scope.HasGlobalAccess(Permissions.UserUpdate))
+            return Result.Fail("无权修改该用户", "OUT_OF_SCOPE");
         if (user.RowVersion != expectedRowVersion) return Result.Fail("用户已被其他管理员修改，请刷新后重试", "CONCURRENCY_CONFLICT");
         if (user.PrimaryDepartmentId is { } targetDepartment
             && !(await scope.EnsureDepartmentAccessAsync(targetDepartment, Permissions.UserUpdate)).IsSuccess)
@@ -263,6 +270,8 @@ public sealed class UserService(
             return Result.Fail("无权修改用户状态", "PERMISSION_DENIED");
         var user = await users.GetTrackedAsync(uow.Db, id);
         if (user is null) return Result.Fail("用户不存在", "NOT_FOUND");
+        if (user.PrimaryDepartmentId is null && !scope.HasGlobalAccess(Permissions.UserDisable))
+            return Result.Fail("无权修改该用户", "OUT_OF_SCOPE");
         if (user.RowVersion != expectedRowVersion) return Result.Fail("用户已被其他管理员修改，请刷新后重试", "CONCURRENCY_CONFLICT");
         if (user.PrimaryDepartmentId is { } targetDepartment
             && !(await scope.EnsureDepartmentAccessAsync(targetDepartment, Permissions.UserDisable)).IsSuccess)

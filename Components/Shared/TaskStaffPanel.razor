@@ -4,7 +4,7 @@
 @implements IAsyncDisposable
 
 <section class="card">
-    <header class="exam-section-head"><div><h2>任务工作人员</h2><p>按任务指派考务、阅卷和监考角色。</p></div>@if (CanManage) { <button type="button" class="btn btn-secondary" @onclick="OpenAdd"><Icon Name="plus" />添加</button> }</header>
+    <header class="exam-section-head"><div class="exam-section-title-row"><h2>任务工作人员</h2><InfoTip Text="按任务指派考务、阅卷和监考角色。" Label="任务工作人员说明" /></div>@if (CanManage) { <button type="button" class="btn btn-secondary" @onclick="OpenAdd"><Icon Name="plus" />添加</button> }</header>
     @if (_loading)
     {
         <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>正在加载工作人员…</div>

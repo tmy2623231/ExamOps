@@ -1,0 +1,68 @@
+<!-- Lucian UX/UI Prompt #444 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#444 -->
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<section @ref="_root" class="ux u444-card card" aria-label="考务闭环">
+    <header class="u444-head">
+        <span class="u444-badge">考务闭环</span>
+        <InfoTip Text="点击任一环节直达对应工作台，实时统计自动同步" Label="关于考务闭环" />
+    </header>
+    <ol class="u444-rail" aria-label="考务闭环步骤">
+        @for (var i = 0; i < Steps.Count; i++)
+        {
+            var step = Steps[i];
+            var stateClass = step.State switch
+            {
+                WorkflowStepState.Completed => "is-done",
+                WorkflowStepState.Current => "is-cur",
+                _ => "is-up"
+            };
+            var linked = i > 0 && Steps[i - 1].State == WorkflowStepState.Completed;
+            <li class="u444-s @stateClass @(linked ? "is-linked" : null)" style="--d:@(i * 45)ms"
+                aria-current="@(step.State == WorkflowStepState.Current ? "step" : null)">
+                <a class="u444-dot" href="@step.Href" aria-label="@($"{step.Title}，{step.Count}")">
+                    <b>@step.Number</b>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9.5" /></svg>
+                </a>
+                <span class="u444-label" aria-hidden="true">@step.Title</span>
+                <span class="u444-count" aria-hidden="true">@step.Count</span>
+            </li>
+        }
+    </ol>
+    <p class="u444-live" role="status" aria-live="polite"></p>
+</section>
+
+@code {
+    private ElementReference _root;
+    private IJSObjectReference? _module;
+    private bool _disposed;
+
+    [Parameter, EditorRequired] public IReadOnlyList<WorkflowStepItem> Steps { get; set; } = [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import",
+                $"./Components/Shared/WorkflowStepperCard.razor.js?v={ExamOps.Infra.StaticAssets.Version}");
+            if (_disposed) { await _module.DisposeAsync(); return; }
+            await _module.InvokeVoidAsync("init", _root);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_module is null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("dispose", _root);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+}

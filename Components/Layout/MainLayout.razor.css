@@ -1,22 +1,26 @@
-.app-shell { min-height: 100dvh; background: var(--color-bg); }
+.app-shell {
+  min-height: 100dvh;
+  background: var(--color-bg);
+  /* C2：折叠轨位移由 [data-rail="collapsed"] 驱动，侧栏宽度与主体位移共用已注册的 --rail-offset。
+     过渡必须挂在自定义属性上而不是 margin-left/width：窄屏媒体查询会把 margin-left 复位为 0，
+     一旦基础规则直接过渡 margin-left，回到宽屏时就会从 0 滑回 248px，窗口缩放与全页截图
+     都会在过渡窗口内把主体画到固定侧栏底下。 */
+  --rail-offset: var(--sidebar-w);
+  transition: --rail-offset var(--duration-slow) var(--ease-default);
+}
+.app-shell:has(> .sidebar[data-rail="collapsed"]) { --rail-offset: var(--sidebar-w-collapsed); }
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
   z-index: var(--z-nav);
   display: flex;
   flex-direction: column;
-  width: var(--sidebar-w);
+  width: var(--rail-offset);
   color: var(--sidebar-ink-2);
   background: var(--sidebar-bg);
   border-right: 1px solid var(--sidebar-border);
-  /* D2 豁免：侧栏宽度过渡（width/margin-left）保留，已登记为已知例外；时长/缓动走令牌 */
-  transition: width var(--duration-slow) var(--ease-default);
 }
-/* C2：折叠轨宽度由 [data-rail="collapsed"] 驱动（T1 在 aside.sidebar 上输出 data-rail），
-   主体位移用 :has() 同步，宽度全部走 --sidebar-w / --sidebar-w-collapsed 令牌。 */
-.sidebar[data-rail="collapsed"] { width: var(--sidebar-w-collapsed); }
-.app-shell:has(> .sidebar[data-rail="collapsed"]) > .main-column { margin-left: var(--sidebar-w-collapsed); }
-.main-column { min-height: 100dvh; margin-left: var(--sidebar-w); /* D2 豁免：同上 */ transition: margin-left var(--duration-slow) var(--ease-default); }
+.main-column { min-height: 100dvh; margin-left: var(--rail-offset); }
 .context-dot { width: 7px; height: 7px; background: var(--color-success); border-radius: 50%; }
 .topbar {
   position: sticky;
@@ -34,7 +38,6 @@
 }
 .topbar-context { display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink); font-size: var(--text-sm); font-weight: 650; }
 .topbar-actions { display: flex; align-items: center; gap: var(--space-3); }
-.user-name { color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
 .logout-form { margin: 0; }
 .icon-button {
   display: inline-grid;
@@ -53,6 +56,9 @@
 .content { max-width: 1440px; margin: 0 auto; padding: var(--content-pad); outline: none; }
 .nav-scrim { display: none; }
 
+@media (prefers-reduced-motion: reduce) {
+  .app-shell { transition: none; }
+}
 @media (max-width: 960px) {
   .app-shell { overflow-x: clip; }
   .sidebar { display: none; visibility: hidden; transform: translateX(-100%); }
@@ -109,7 +115,6 @@
   .topbar { padding: 0 var(--space-3); gap: var(--space-2); }
   .content { padding: var(--space-4); }
   .topbar-context { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .user-name { display: none; }
   .logout-form ::deep .icon { display: none; }
   .logout-form .btn { white-space: nowrap; }
 }
