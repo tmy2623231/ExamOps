@@ -4,6 +4,7 @@ using ExamOps.BLL;
 using ExamOps.Infra;
 using ExamOps.Infra.Auth;
 using ExamOps.Infra.Background;
+using ExamOps.Infra.Logging;
 using ExamOps.Infra.Ui;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
@@ -46,6 +47,7 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         CheckCleanup();
         CheckQrCapacity();
         CheckLanProbe();
+        CheckRequestLogging();
         CheckStaticVersion();
         CheckSchemaVersion();
         CheckPeriodicBase();
@@ -176,6 +178,44 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
             .Single().Address.ToString() == "203.0.113.9",
             "lan rank keeps gateway-less non-private fallback candidate");
         Check(!LanAddressProbe.Rank([]).Any(), "lan rank yields no candidates for empty input");
+    }
+
+    private void CheckRequestLogging()
+    {
+        Check(RequestLogging.ShouldLogAccessPath("/"), "access log keeps the home page");
+        Check(RequestLogging.ShouldLogAccessPath("/login"), "access log keeps login page");
+        Check(RequestLogging.ShouldLogAccessPath("/exams/tasks"), "access log keeps exam pages");
+        Check(RequestLogging.ShouldLogAccessPath("/api/v1/exam-tasks"), "access log keeps api endpoints");
+        Check(RequestLogging.ShouldLogAccessPath("/files/1"), "access log keeps file endpoints");
+
+        Check(!RequestLogging.ShouldLogAccessPath("/_blazor"), "access log suppresses _blazor root");
+        Check(!RequestLogging.ShouldLogAccessPath("/_blazor/negotiate"), "access log suppresses _blazor negotiate");
+        Check(!RequestLogging.ShouldLogAccessPath("/_framework/blazor.web.js"), "access log suppresses framework assets");
+        Check(!RequestLogging.ShouldLogAccessPath("/css/app.css"), "access log suppresses css assets");
+        Check(!RequestLogging.ShouldLogAccessPath("/js/theme.js"), "access log suppresses js assets");
+        Check(!RequestLogging.ShouldLogAccessPath("/Components/Layout/FluidSidebar.razor.js"),
+            "access log suppresses colocated razor.js modules");
+        Check(!RequestLogging.ShouldLogAccessPath("/favicon.svg"), "access log suppresses favicon.svg");
+        Check(!RequestLogging.ShouldLogAccessPath("/health"), "access log suppresses health root");
+        Check(!RequestLogging.ShouldLogAccessPath("/health/ready"), "access log suppresses health readiness");
+
+        Check(RequestLogging.FormatClientAddress(IPAddress.Parse("::ffff:192.168.1.50"), 52341) == "192.168.1.50:52341",
+            "client address normalizes IPv4-mapped IPv6 with port");
+        Check(RequestLogging.FormatClientAddress(IPAddress.Parse("::1"), 8080) == "127.0.0.1:8080",
+            "client address normalizes IPv6 loopback to 127.0.0.1 with port");
+        Check(RequestLogging.FormatClientAddress(null, 1234) == "unknown",
+            "client address falls back to unknown when remote ip is null");
+
+        var wildcard = RequestLogging.BuildAccessEndpoints(["http://0.0.0.0:5080"], "192.168.1.20", null);
+        Check(wildcard.LocalUrl == "http://localhost:5080", "wildcard binding maps local url to localhost");
+        Check(wildcard.LanUrl == "http://192.168.1.20:5080", "wildcard binding exposes lan url when probed");
+        Check(wildcard.HealthUrl == "http://localhost:5080/health/ready", "health url derives from local url");
+        var loopbackOnly = RequestLogging.BuildAccessEndpoints(["http://127.0.0.1:8080"], "192.168.1.20", null);
+        Check(loopbackOnly.LocalUrl == "http://127.0.0.1:8080", "loopback binding keeps its local url");
+        Check(loopbackOnly.LanUrl is null, "loopback binding never claims lan reachability");
+        var withPublic = RequestLogging.BuildAccessEndpoints(["http://0.0.0.0:5080"], null, "https://exam.example.com/");
+        Check(withPublic.PublicUrl == "https://exam.example.com", "public base url trims trailing slash");
+        Check(withPublic.LanUrl is null, "public url without lan probe leaves lan url null");
     }
 
     private void CheckStaticVersion()

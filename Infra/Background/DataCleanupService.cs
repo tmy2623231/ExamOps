@@ -33,7 +33,12 @@ public sealed class DataCleanupService(
             ref deleted, ref failed, cancellationToken);
         DeleteOldFiles(tmpRoot, now.AddHours(-Math.Max(tmpHours, 1)),
             ref deleted, ref failed, cancellationToken);
-        logger.LogInformation("数据清理完成：删除 {Deleted} 个文件，失败 {Failed} 个。", deleted, failed);
+        if (deleted > 0)
+            logger.LogInformation("数据清理完成：删除 {Deleted} 个文件，失败 {Failed} 个。", deleted, failed);
+        else if (failed > 0)
+            logger.LogWarning("数据清理完成：删除 {Deleted} 个文件，失败 {Failed} 个。", deleted, failed);
+        else
+            logger.LogDebug("数据清理完成：删除 {Deleted} 个文件，失败 {Failed} 个。", deleted, failed);
     }
 
     private void DeleteLogs(string directory, DateTime cutoff, ref int deleted, ref int failed,

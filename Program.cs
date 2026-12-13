@@ -5,14 +5,19 @@ using ExamOps.Components;
 using ExamOps.Infra;
 using ExamOps.Infra.Auth;
 using ExamOps.Infra.Import;
+using ExamOps.Infra.Logging;
 using ExamOps.Infra.Storage;
+using ExamOps.Infra.Ui;
 using ExamOps.Infra.Verification;
 using ExamOps.Model.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Logging.Console;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -62,6 +67,25 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
         options.ForwardLimit = 2;
     }
 });
+// 终端日志降噪：仅保留 SimpleConsole 单行输出；业务排错可通过 Logging__LogLevel__* 环境变量临时调回 Information。
+builder.Logging.ClearProviders();
+builder.Logging.AddSimpleConsole(options =>
+{
+    options.SingleLine = true;
+    options.TimestampFormat = "HH:mm:ss ";
+    options.IncludeScopes = false;
+});
+foreach (var noisyCategory in (string[])["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore", "Microsoft.Hosting.Lifetime"])
+{
+    var explicitlyConfigured = builder.Configuration.GetSection("Logging:LogLevel").GetChildren()
+        .Any(child => string.Equals(child.Key, noisyCategory, StringComparison.OrdinalIgnoreCase));
+    if (!explicitlyConfigured)
+        builder.Logging.AddFilter(noisyCategory, LogLevel.Warning);
+}
+// 审计全量 JSON 只走 Data/logs/audit 文件，禁止在终端刷屏。
+builder.Logging.AddFilter<ConsoleLoggerProvider>("Audit", LogLevel.Warning);
+// 局域网可点击地址只在终端展示，严禁落盘进 Data/logs/app（内网地址禁入日志）。
+builder.Logging.AddFilter<DailyFileLoggerProvider>("ExamOps.Startup", LogLevel.Warning);
 builder.Services.AddInfrastructure(builder);
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
@@ -105,12 +129,10 @@ if (args.Contains("--self-check"))
 await app.Services.GetRequiredService<DatabaseBootstrapper>().EnsureInitializedAsync();
 await app.Services.GetRequiredService<StartupValidator>().ValidateAsync();
 var roots = ServiceCollectionExtensions.ResolveDataRoots(builder);
-app.Logger.LogInformation("ExamOps schema {SchemaVersion} 校验通过", SchemaVersion.Expected);
-app.Logger.LogInformation("日志根目录 {LogRoot}", roots.LogRoot);
-app.Logger.LogInformation("上传根目录 {UploadRoot}", roots.UploadRoot);
-app.Logger.LogInformation("导出根目录 {ExportRoot}", roots.ExportRoot);
-app.Logger.LogInformation("临时根目录 {TmpRoot}", roots.TmpRoot);
-app.Logger.LogInformation("密钥根目录 {KeyRoot}", roots.KeyRoot);
+app.Logger.LogInformation(
+    "ExamOps schema {SchemaVersion} 就绪 ({Environment}) | 数据目录: logs={LogRoot} uploads={UploadRoot} export={ExportRoot} tmp={TmpRoot} keys={KeyRoot}",
+    SchemaVersion.Expected, app.Environment.EnvironmentName,
+    roots.LogRoot, roots.UploadRoot, roots.ExportRoot, roots.TmpRoot, roots.KeyRoot);
 
 if (args.Contains("--phase1-check"))
 {
@@ -194,6 +216,25 @@ app.Use((context, next) =>
     });
     return next();
 });
+// 精简 HTTP 访问日志：静态资源与健康检查不记录；严禁记录查询字符串、Cookie、Token 与请求体。
+var accessLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ExamOps.Access");
+app.Use(async (context, next) =>
+{
+    if (!RequestLogging.ShouldLogAccessPath(context.Request.Path))
+    {
+        await next();
+        return;
+    }
+    var start = Stopwatch.GetTimestamp();
+    await next();
+    var elapsedMs = (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    var client = RequestLogging.FormatClientAddress(context.Connection.RemoteIpAddress, context.Connection.RemotePort);
+    var requestId = context.Items[ApiConstants.RequestIdItemKey] as string ?? context.TraceIdentifier;
+    accessLogger.LogInformation(
+        "HTTP {Method} {Path} -> {StatusCode} ({ElapsedMs}ms) client={Client} reqId={RequestId}",
+        context.Request.Method, context.Request.Path.Value ?? "/",
+        context.Response.StatusCode, elapsedMs, client, requestId);
+});
 if (!app.Environment.IsDevelopment())
 {
     app.Use(async (context, next) =>
@@ -263,5 +304,29 @@ async Task<IResult> CheckReadinessAsync(IFileStorage storage, StartupValidator v
 
 app.MapGet("/health/ready", CheckReadinessAsync);
 app.MapGet("/health", CheckReadinessAsync);
+
+// 启动就绪后输出可点击访问地址：摘要（终端+文件）不含局域网 IP，局域网地址只经 ExamOps.Startup 走终端。
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    var serverAddresses = app.Services.GetRequiredService<IServer>()
+        .Features.Get<IServerAddressesFeature>()?.Addresses;
+    var boundAddresses = serverAddresses is { Count: > 0 }
+        ? serverAddresses.ToArray()
+        : app.Urls.ToArray();
+    var publicBaseUrl = Environment.GetEnvironmentVariable("EXAMOPS_PUBLIC_URL")
+        ?? app.Configuration["App:PublicBaseUrl"];
+    var endpoints = RequestLogging.BuildAccessEndpoints(boundAddresses, LanAddressProbe.TryGetPrimaryLanIPv4(), publicBaseUrl);
+
+    app.Logger.LogInformation(
+        "ExamOps 服务已就绪 | 环境={Environment} | 监听={BoundAddresses}",
+        app.Environment.EnvironmentName, string.Join(", ", boundAddresses));
+
+    var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ExamOps.Startup");
+    var accessLine = $"本机访问: {endpoints.LocalUrl}";
+    if (endpoints.LanUrl is not null) accessLine += $" | 局域网访问: {endpoints.LanUrl}";
+    if (endpoints.PublicUrl is not null) accessLine += $" | 公开访问: {endpoints.PublicUrl}";
+    accessLine += $" | 健康检查: {endpoints.HealthUrl}";
+    startupLogger.LogInformation("{AccessLine}", accessLine);
+});
 
 app.Run();
