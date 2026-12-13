@@ -50,6 +50,7 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         CheckSchemaVersion();
         CheckPeriodicBase();
         CheckMustChangePasswordPaths();
+        CheckDefaultCredentialsAndSecretValidator();
         Console.WriteLine($"Self-check passed: {_checks} assertions.");
     }
 
@@ -240,6 +241,22 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
             "api and file endpoints are classified as api-like paths");
         Check(!MustChangePasswordMiddleware.IsApiLikePath("/exams/quick-publish"),
             "exam pages are not classified as api-like paths");
+    }
+
+    private void CheckDefaultCredentialsAndSecretValidator()
+    {
+        Check(AdminBootstrap.DefaultAdminPassword == "P@ssw0rd"
+            && AdminBootstrap.DefaultAdminPassword.Length is >= 8 and <= 128,
+            "default admin password matches P@ssw0rd and satisfies 8-128 length policy");
+        SecretConfigValidator.ValidateProductionConnectionString(
+            "Host=postgres;Port=5432;Database=examops_db;Username=examops_app;Password=P@ssw0rd;SSL Mode=Disable");
+        Check(true, "production connection string accepts least-privilege examops_app with default password");
+        Check(ThrowsInvalidOperation(() => SecretConfigValidator.ValidateProductionConnectionString(
+            "Host=postgres;Port=5432;Database=examops_db;Username=postgres;Password=P@ssw0rd;SSL Mode=Disable")),
+            "production connection string still rejects postgres superuser");
+        Check(ThrowsInvalidOperation(() => SecretConfigValidator.ValidateProductionConnectionString(
+            "Host=postgres;Port=5432;Database=examops_db;Username=examops_app;Password=CHANGE_ME;SSL Mode=Disable")),
+            "production connection string rejects placeholder password");
     }
 
     private static bool ThrowsInvalidOperation(Action action)

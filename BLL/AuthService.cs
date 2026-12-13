@@ -51,7 +51,7 @@ public sealed class AuthService(
 
     public async Task<Result> ChangePasswordAsync(long userId, string currentPassword, string newPassword)
     {
-        if (newPassword.Length is < 12 or > 128) return Result.Fail("新密码需为 12–128 个字符", "INVALID_PASSWORD");
+        if (newPassword.Length is < 8 or > 128) return Result.Fail("新密码需为 8–128 个字符", "INVALID_PASSWORD");
         var user = await users.GetTrackedAsync(uow.Db, userId);
         if (user is null) return Result.Fail("用户不存在", "NOT_FOUND");
         if (!passwordHasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword))

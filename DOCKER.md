@@ -4,33 +4,25 @@
 
 ---
 
-## 一、快速部署（默认监听 `0.0.0.0:5080`）
+## 一、一键拉起（开箱即用，无需 `.env`）
 
-### 1. 准备环境变量文件 `.env`
+### 1. 克隆并直接启动
 
 ```bash
-git clone https://github.com/tmy2623231/ExamOps.git
-cd ExamOps
-cp .env.example .env
+git clone https://github.com/tmy2623231/ExamOps.git && cd ExamOps
+docker compose up -d --build
 ```
 
-编辑 `.env` 并替换所有 `CHANGE_ME_*` 占位密码：
+无需创建 `.env`，开箱即用的默认账号如下：
 
-```env
-EXAMOPS_PORT=5080
-# 建议填局域网可访问地址（如 http://192.168.1.100:5080）或反代域名，供手机扫码直达开考
-EXAMOPS_PUBLIC_URL=http://192.168.1.100:5080
-
-POSTGRES_DB=examops_db
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=CHANGE_ME_STRONG_POSTGRES_PASSWORD
-# EXAMOPS_APP_DB_PASSWORD 切勿包含分号 ; 或双引号 "（会破坏 Npgsql 连接串解析）
-EXAMOPS_APP_DB_PASSWORD=CHANGE_ME_STRONG_APP_PASSWORD
-EXAMOPS_ADMIN_PASSWORD=CHANGE_ME_12_TO_128_CHARS
-```
+| 账号 | 用途 | 默认密码 |
+| :--- | :--- | :--- |
+| `admin` | 应用管理员（Web 登录） | `P@ssw0rd` |
+| `postgres` | 数据库超级用户（仅供初始化与运维使用） | `P@ssw0rd` |
+| `examops_app` | 应用最小权限角色（业务运行时专用） | `P@ssw0rd` |
 
 > [!WARNING]
-> 启动脚本会拒绝任何空密码或包含 `CHANGE_ME`、`REPLACE_WITH`、`<` 等占位符的口令。`.env` 已被 `.gitignore` 与 `.dockerignore` 排除，切勿提交到代码仓库。
+> 默认密码仅供快速体验与内网验证。生产/公网部署务必复制 `.env.example` 为 `.env` 并替换全部默认密码（见下方「可选：自定义 `.env`」），切勿以默认口令对公网开放。
 
 ### 2. 启动编排服务
 
@@ -55,10 +47,35 @@ curl -fsS http://127.0.0.1:${EXAMOPS_PORT:-5080}/health/ready
 
 - 本机访问：`http://localhost:5080`
 - 局域网/手机扫码：`http://<服务器局域网IP>:5080`（默认映射 `0.0.0.0:${EXAMOPS_PORT:-5080}:5080`）
-- 使用账号 `admin` 与 `.env` 中设置的 `EXAMOPS_ADMIN_PASSWORD` 登录。
+- 使用默认账号 `admin / P@ssw0rd` 登录（若已通过 `.env` 自定义 `EXAMOPS_ADMIN_PASSWORD`，则以自定义密码为准）。
+
+### 可选：自定义 `.env`
+
+```bash
+cp .env.example .env
+```
+
+编辑 `.env` 替换默认密码（8-128 位字符）：
+
+```env
+EXAMOPS_PORT=5080
+# 建议填局域网可访问地址（如 http://192.168.1.100:5080）或反代域名，供手机扫码直达开考
+EXAMOPS_PUBLIC_URL=http://192.168.1.100:5080
+
+POSTGRES_DB=examops_db
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=P@ssw0rd
+# EXAMOPS_APP_DB_PASSWORD 切勿包含分号 ; 或双引号 "（会破坏 Npgsql 连接串解析）
+EXAMOPS_APP_DB_PASSWORD=P@ssw0rd
+# EXAMOPS_ADMIN_PASSWORD 为 8-128 位密码，未设置时默认 P@ssw0rd
+EXAMOPS_ADMIN_PASSWORD=P@ssw0rd
+```
+
+> [!WARNING]
+> 启动脚本会拒绝任何空密码或包含 `CHANGE_ME`、`REPLACE_WITH`、`<` 等占位符的口令。`.env` 已被 `.gitignore` 与 `.dockerignore` 排除，切勿提交到代码仓库。
 
 > [!TIP]
-> 若首次启动遗漏 `EXAMOPS_ADMIN_PASSWORD`，可执行 `docker compose run --rm -e EXAMOPS_ADMIN_PASSWORD='<12-128位强密码>' examops --init-admin-if-empty` 补救（无需再写 `dotnet examops.dll` 前缀，容器入口脚本会自动透传参数）。
+> 若需在启动后补设自定义管理员密码，可执行 `docker compose run --rm -e EXAMOPS_ADMIN_PASSWORD='<8-128位密码>' examops --init-admin-if-empty` 补救（无需再写 `dotnet examops.dll` 前缀，容器入口脚本会自动透传参数）。
 
 ---
 

@@ -153,9 +153,9 @@ public sealed class UserService(
             var password = string.IsNullOrWhiteSpace(row.InitialPassword)
                 ? GenerateStrongPassword()
                 : row.InitialPassword.Trim();
-            if (password.Length is < 12 or > 128)
+            if (password.Length is < 8 or > 128)
             {
-                errors.Add(new(row.RowNo, username, "初始密码需为 12–128 个字符（或留空自动生成）"));
+                errors.Add(new(row.RowNo, username, "初始密码需为 8–128 个字符（或留空自动生成）"));
                 continue;
             }
 
@@ -314,8 +314,8 @@ public sealed class UserService(
         if (string.IsNullOrWhiteSpace(input.DisplayName) || input.DisplayName.Trim().Length > 100)
             return Result.Fail("姓名需为 1–100 个字符", "INVALID_DISPLAY_NAME");
         if (input.Status is not ("Active" or "Disabled")) return Result.Fail("用户状态无效", "INVALID_STATUS");
-        if (input.Password is not null && (input.Password.Length < 12 || input.Password.Length > 128))
-            return Result.Fail("初始密码需为 12–128 个字符", "INVALID_PASSWORD");
+        if (input.Password is not null && (input.Password.Length < 8 || input.Password.Length > 128))
+            return Result.Fail("初始密码需为 8–128 个字符", "INVALID_PASSWORD");
         if (existingId is null && string.IsNullOrWhiteSpace(input.Password))
             return Result.Fail("新建用户必须设置初始密码", "PASSWORD_REQUIRED");
         if (input.Email?.Length > 254 || (input.Email is not null && !input.Email.Contains('@')))

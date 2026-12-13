@@ -15,12 +15,13 @@ public sealed class AdminBootstrap(
     IPasswordHasher passwordHasher,
     IHostEnvironment environment)
 {
+    public const string DefaultAdminPassword = "P@ssw0rd";
+
     public async Task<Result> InitializeAsync()
     {
-        var password = Environment.GetEnvironmentVariable("EXAMOPS_ADMIN_PASSWORD");
-        if (string.IsNullOrWhiteSpace(password))
-            return Result.Fail("请设置 EXAMOPS_ADMIN_PASSWORD 环境变量", "PASSWORD_REQUIRED");
-        if (password.Length is < 12 or > 128) return Result.Fail("管理员密码需为 12–128 个字符", "INVALID_PASSWORD");
+        var envPassword = Environment.GetEnvironmentVariable("EXAMOPS_ADMIN_PASSWORD");
+        var password = string.IsNullOrWhiteSpace(envPassword) ? DefaultAdminPassword : envPassword;
+        if (password.Length is < 8 or > 128) return Result.Fail("管理员密码需为 8–128 个字符", "INVALID_PASSWORD");
         var user = await users.GetByUsernameTrackedAsync(uow.Db, "admin");
         if (user is null) return Result.Fail("尚未执行 seed.sql", "ADMIN_NOT_FOUND");
         var changed = !string.IsNullOrEmpty(user.PasswordHash) && !user.MustChangePassword;

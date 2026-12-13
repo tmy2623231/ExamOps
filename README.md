@@ -45,9 +45,11 @@
 
 ```bash
 git clone https://github.com/tmy2623231/ExamOps.git && cd ExamOps
-cp .env.example .env && nano .env   # 替换全部 CHANGE_ME 占位密码
-docker compose up -d --build        # 默认监听 0.0.0.0:5080
+docker compose up -d --build        # 默认监听 0.0.0.0:5080（无需 .env 即可启动）
 ```
+
+- **开箱默认账号**：应用管理员 `admin / P@ssw0rd`；数据库超级用户 `postgres / P@ssw0rd`；应用最小权限角色 `examops_app / P@ssw0rd`（由 `db-init` 自动创建并授权，业务运行时禁止直连 `postgres`）。
+- 生产/公网环境请执行 `cp .env.example .env` 并修改默认密码。
 
 自动完成 `schema → seed → security` 初始化、管理员创建与数据持久化；备份恢复、升级防丢与反代配置详见 [DOCKER.md](DOCKER.md)。
 
@@ -55,13 +57,14 @@ docker compose up -d --build        # 默认监听 0.0.0.0:5080
 
 ```powershell
 createdb -h 127.0.0.1 -U postgres examops_db
-psql -h 127.0.0.1 -U postgres -d examops_db -c "CREATE ROLE examops_app LOGIN PASSWORD '强密码';"
+psql -h 127.0.0.1 -U postgres -d examops_db -c "CREATE ROLE examops_app LOGIN PASSWORD 'P@ssw0rd';"
 psql -h 127.0.0.1 -U postgres -d examops_db -v ON_ERROR_STOP=1 -f sql/schema.sql
 psql -h 127.0.0.1 -U postgres -d examops_db -v ON_ERROR_STOP=1 -f sql/seed.sql
 psql -h 127.0.0.1 -U postgres -d examops_db -v ON_ERROR_STOP=1 -f sql/security.sql
 
-$env:EXAMOPS_DB_CONNECTION = "Host=127.0.0.1;Port=5432;Database=examops_db;Username=examops_app;Password=强密码;SSL Mode=Disable"
-$env:EXAMOPS_ADMIN_PASSWORD = "12到128位管理员密码"
+$env:EXAMOPS_DB_CONNECTION = "Host=127.0.0.1;Port=5432;Database=examops_db;Username=examops_app;Password=P@ssw0rd;SSL Mode=Disable"
+# 可选：未设置 EXAMOPS_ADMIN_PASSWORD 时默认使用 P@ssw0rd（若自定义需 8-128 个字符）
+$env:EXAMOPS_ADMIN_PASSWORD = "P@ssw0rd"
 dotnet run --project ExamOps.csproj -- --init-admin
 dotnet run --project ExamOps.csproj   # 默认监听 0.0.0.0:5080
 ```
