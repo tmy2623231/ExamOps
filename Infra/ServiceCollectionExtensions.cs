@@ -71,6 +71,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<SignInPreparer>();
         services.AddSingleton<IFileStorage>(sp => new FileStorage(uploadRoot, tmpRoot, exportRoot, sp.GetRequiredService<IClock>()));
         services.AddSingleton<StartupValidator>();
+        services.AddSingleton(sp => new DatabaseBootstrapper(
+            connection, environment, sp.GetRequiredService<ILogger<DatabaseBootstrapper>>()));
         services.AddSingleton<IHostedService>(sp => new DataCleanupService(
             logRoot, exportRoot, tmpRoot,
             configuration.GetValue("Retention:LogDays", 30),

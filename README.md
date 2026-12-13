@@ -55,6 +55,22 @@ docker compose up -d --build        # 默认监听 0.0.0.0:5080（无需 .env �
 
 ### 方式二：本机 .NET 10 SDK + PostgreSQL 17
 
+**零配置一键启动（推荐）**：装好 PostgreSQL 17（超级用户口令 `postgres / P@ssw0rd`）后，直接运行：
+
+```powershell
+dotnet run --project ExamOps.csproj   # 默认监听 0.0.0.0:5080
+```
+
+应用会自动完成全部初始化：创建最小权限角色 `examops_app`、按需创建 `examops_db` 库、依次执行 `schema.sql → seed.sql → security.sql`，并初始化默认管理员 `admin / P@ssw0rd`（登录后请及时修改密码）。已初始化的环境二次启动走快路径（仅用 `examops_app` 探测 schema 版本），绝不触碰 `postgres` 超管账号，Docker Compose 与既有库零影响。
+
+可选环境变量：
+
+- `EXAMOPS_PG_ADMIN_PASSWORD` / `EXAMOPS_PG_ADMIN_USER`：自定义超管凭据（默认 `postgres / P@ssw0rd`，兼容 `POSTGRES_USER` / `POSTGRES_PASSWORD`）。
+- `EXAMOPS_DB_CONNECTION`：自定义应用连接串（优先级最高；生产环境仍会校验禁止 `postgres` 超级用户、空密码与占位符）。
+- `EXAMOPS_AUTO_BOOTSTRAP=false`：关闭自动建库引导（生产环境推荐，交由 DBA 手工执行 `sql` 脚本）。
+
+**手工建库（等价于上述自动流程）**：
+
 ```powershell
 createdb -h 127.0.0.1 -U postgres examops_db
 psql -h 127.0.0.1 -U postgres -d examops_db -c "CREATE ROLE examops_app LOGIN PASSWORD 'P@ssw0rd';"

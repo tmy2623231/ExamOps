@@ -257,6 +257,23 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         Check(ThrowsInvalidOperation(() => SecretConfigValidator.ValidateProductionConnectionString(
             "Host=postgres;Port=5432;Database=examops_db;Username=examops_app;Password=CHANGE_ME;SSL Mode=Disable")),
             "production connection string rejects placeholder password");
+
+        // R7 零配置回退：纯重载在无环境变量、无配置连接串时回退默认连接串（离线断言，不依赖环境）。
+        Check(SecretConfigValidator.ResolveConnectionString(null, null, false) == SecretConfigValidator.DefaultAppConnectionString,
+            "resolve connection string falls back to default when both override and configured are null");
+        Check(SecretConfigValidator.ResolveConnectionString("  ", null, true) == SecretConfigValidator.DefaultAppConnectionString,
+            "resolve connection string treats whitespace override as absent and falls back to default");
+        Check(SecretConfigValidator.ResolveConnectionString("Host=a;Username=examops_app;Password=custom;", null, false)
+            == "Host=a;Username=examops_app;Password=custom;",
+            "resolve connection string returns trimmed override verbatim when provided");
+        Check(DatabaseBootstrapper.IsValidIdentifier("examops_db") && DatabaseBootstrapper.IsValidIdentifier("_db_1"),
+            "database identifier accepts ascii identifier shapes");
+        Check(!DatabaseBootstrapper.IsValidIdentifier("")
+            && !DatabaseBootstrapper.IsValidIdentifier("1db")
+            && !DatabaseBootstrapper.IsValidIdentifier("db; DROP TABLE x")
+            && !DatabaseBootstrapper.IsValidIdentifier("db-name")
+            && !DatabaseBootstrapper.IsValidIdentifier(new string('a', 64)),
+            "database identifier rejects empty, leading digit, injection, dash and 64-char inputs");
     }
 
     private static bool ThrowsInvalidOperation(Action action)

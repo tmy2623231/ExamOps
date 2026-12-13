@@ -102,6 +102,7 @@ if (args.Contains("--self-check"))
     return;
 }
 
+await app.Services.GetRequiredService<DatabaseBootstrapper>().EnsureInitializedAsync();
 await app.Services.GetRequiredService<StartupValidator>().ValidateAsync();
 var roots = ServiceCollectionExtensions.ResolveDataRoots(builder);
 app.Logger.LogInformation("ExamOps schema {SchemaVersion} 校验通过", SchemaVersion.Expected);
@@ -165,6 +166,18 @@ if (args.Contains("--init-admin-if-empty"))
         : result.Error);
     Environment.ExitCode = result.IsSuccess ? 0 : 1;
     return;
+}
+
+if (!string.Equals(Environment.GetEnvironmentVariable("EXAMOPS_AUTO_BOOTSTRAP"), "false", StringComparison.OrdinalIgnoreCase))
+{
+    using (var adminBootstrapScope = app.Services.CreateScope())
+    {
+        var initResult = await adminBootstrapScope.ServiceProvider.GetRequiredService<AdminBootstrap>().InitializeIfEmptyAsync();
+        if (!initResult.IsSuccess)
+            throw new InvalidOperationException(initResult.Error ?? "管理员自动初始化失败。");
+        if (initResult.Value == true)
+            app.Logger.LogInformation("已自动初始化默认管理员账号 admin（请登录后及时修改密码）");
+    }
 }
 
 app.UseForwardedHeaders();

@@ -8,17 +8,29 @@ namespace ExamOps.Infra.Auth;
 /// </summary>
 public static class SecretConfigValidator
 {
+    /// <summary>本机零配置冷启动用的引导口令（与 docker-compose 默认值、seed 约定一致）。</summary>
+    public const string DefaultBootstrapPassword = "P@ssw0rd";
+
+    /// <summary>本机零配置时回退使用的默认最小权限连接串（localhost 5432）。</summary>
+    public const string DefaultAppConnectionString =
+        "Host=localhost;Port=5432;Database=examops_db;Username=examops_app;Password=P@ssw0rd;SSL Mode=Disable";
+
     public static string ResolveConnectionString(IConfiguration configuration, IHostEnvironment environment)
     {
         var envOverride = Environment.GetEnvironmentVariable("EXAMOPS_DB_CONNECTION");
+        return ResolveConnectionString(envOverride, configuration.GetConnectionString("App"), environment.IsDevelopment());
+    }
+
+    /// <summary>纯重载：环境变量覆盖 → 配置连接串 → 本机默认连接串，依次取第一个非空白值。</summary>
+    public static string ResolveConnectionString(string? envOverride, string? configuredConnection, bool isDevelopment)
+    {
         var connection = !string.IsNullOrWhiteSpace(envOverride)
             ? envOverride.Trim()
-            : configuration.GetConnectionString("App");
+            : !string.IsNullOrWhiteSpace(configuredConnection)
+                ? configuredConnection.Trim()
+                : DefaultAppConnectionString;
 
-        if (string.IsNullOrWhiteSpace(connection))
-            throw new InvalidOperationException("缺少数据库连接串：请通过环境变量 EXAMOPS_DB_CONNECTION 或 ConnectionStrings__App 注入。");
-
-        if (!environment.IsDevelopment())
+        if (!isDevelopment)
             ValidateProductionConnectionString(connection);
 
         return connection;
