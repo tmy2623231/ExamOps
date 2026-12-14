@@ -45,3 +45,17 @@ public static class OutboxStatus
     public const string Sent = "Sent";
     public const string Dead = "Dead";
 }
+
+/// <summary>成绩公布后错题与解析的开放策略；默认仅开放错题，严格由服务端防泄密门控执行。</summary>
+public static class AnswerReviewPolicy
+{
+    public const string Disabled = "Disabled";
+    public const string WrongOnlyAfterRelease = "WrongOnlyAfterRelease";
+    public const string FullAfterRelease = "FullAfterRelease";
+    public const string Default = WrongOnlyAfterRelease;
+
+    public static readonly string[] All = [Disabled, WrongOnlyAfterRelease, FullAfterRelease];
+
+    public static bool IsValid(string? policy)
+        => policy is not null && Array.Exists(All, value => string.Equals(value, policy, StringComparison.Ordinal));
+}

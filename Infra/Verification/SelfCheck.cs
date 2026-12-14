@@ -2,6 +2,8 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Claims;
 using ExamOps.BLL;
+using ExamOps.BLL.Validators;
+using ExamOps.Components.Shared;
 using ExamOps.Infra;
 using ExamOps.Infra.Export;
 using ExamOps.Infra.Import;
@@ -61,6 +63,7 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         CheckDashboardWorkflow();
         CheckR10Features();
         CheckR10LazyAdminFeatures();
+        CheckR10Stage3();
         Console.WriteLine($"Self-check passed: {_checks} assertions.");
     }
 
@@ -255,7 +258,7 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
     }
 
     private void CheckSchemaVersion()
-        => Check(SchemaVersion.Expected == "1.1.0", "schema version constant is 1.1.0");
+        => Check(SchemaVersion.Expected == "1.2.0", "schema version constant is 1.2.0");
 
     private void CheckPeriodicBase()
     {
@@ -594,6 +597,49 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
             Check(!password.Any(character => character is '0' or 'O' or 'o' or '1' or 'l' or 'I'),
                 "temporary password excludes confusing characters");
         }
+    }
+
+    private void CheckR10Stage3()
+    {
+        Check(AnswerReviewPolicy.Disabled == "Disabled"
+                && AnswerReviewPolicy.WrongOnlyAfterRelease == "WrongOnlyAfterRelease"
+                && AnswerReviewPolicy.FullAfterRelease == "FullAfterRelease"
+                && AnswerReviewPolicy.Default == AnswerReviewPolicy.WrongOnlyAfterRelease
+                && AnswerReviewPolicy.All.Length == 3,
+            "answer review policy exposes three stable constants with a wrong-only default");
+        Check(AnswerReviewPolicy.IsValid("Disabled") && AnswerReviewPolicy.IsValid("FullAfterRelease")
+                && !AnswerReviewPolicy.IsValid("Bogus") && !AnswerReviewPolicy.IsValid(null),
+            "answer review policy validator accepts only the whitelisted values");
+
+        var valid = new CreateExamTaskInput("SC-R10", "自检任务", null, 1, null, null,
+            new DateTime(2030, 1, 1, 9, 0, 0), new DateTime(2030, 1, 1, 10, 0, 0),
+            60, 1, "Latest", "None", 0, null, "AfterClose", "Score");
+        Check(valid.AnswerReviewPolicy == AnswerReviewPolicy.Default,
+            "create task input defaults to WrongOnlyAfterRelease for backward compatibility");
+        Check(ExamTaskValidator.Validate(valid).IsSuccess
+                && ExamTaskValidator.Validate(valid with { AnswerReviewPolicy = AnswerReviewPolicy.Disabled }).IsSuccess
+                && ExamTaskValidator.Validate(valid with { AnswerReviewPolicy = AnswerReviewPolicy.FullAfterRelease }).IsSuccess,
+            "exam task validator accepts all three answer review policies");
+        Check(ExamTaskValidator.Validate(valid with { AnswerReviewPolicy = "Bogus" }).Code == "VALIDATION_ERROR",
+            "exam task validator rejects an unknown answer review policy");
+
+        Check(ExamLabels.AnswerReviewPolicy("Disabled") == "成绩公布后不开放解析"
+                && ExamLabels.AnswerReviewPolicy("WrongOnlyAfterRelease") == "公布后仅看错题与解析"
+                && ExamLabels.AnswerReviewPolicy("FullAfterRelease") == "公布后可查看全部解析",
+            "answer review policy labels render all three Chinese descriptions");
+
+        Check(MustChangePasswordMiddleware.IsAllowedPath("/auth/change-password"),
+            "must-change-password allows the SSR change-password endpoint to avoid a redirect loop");
+        Check(MustChangePasswordMiddleware.IsSafePostLoginTarget("/exams/my?taskId=7")
+                && !MustChangePasswordMiddleware.IsSafePostLoginTarget("/login")
+                && !MustChangePasswordMiddleware.IsSafePostLoginTarget("/auth/change-password")
+                && !MustChangePasswordMiddleware.IsSafePostLoginTarget("/account/password")
+                && !MustChangePasswordMiddleware.IsSafePostLoginTarget("//evil.example.com")
+                && !MustChangePasswordMiddleware.IsSafePostLoginTarget("\\evil"),
+            "post-login target whitelist keeps direct exam links and rejects loop/external targets");
+        Check(MustChangePasswordMiddleware.BuildPasswordChangeUrl("/exams/my?taskId=7")
+                == "/account/password?returnUrl=%2Fexams%2Fmy%3FtaskId%3D7",
+            "password change redirect preserves an escaped local return url");
     }
 
     private static bool ThrowsInvalidOperation(Action action)

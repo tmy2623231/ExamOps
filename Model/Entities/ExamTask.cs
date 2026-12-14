@@ -20,6 +20,7 @@ public sealed class ExamTask
     public DateTime? RetakeDeadlineAt { get; set; }
     public decimal? PassScore { get; set; }
     public string ResultReleasePolicy { get; set; } = "AfterClose";
+    public string AnswerReviewPolicy { get; set; } = "WrongOnlyAfterRelease";
     public string ResultStatus { get; set; } = "Unpublished";
     public long? ResultReleaseId { get; set; }
     public DateTime? ResultPublishedAt { get; set; }

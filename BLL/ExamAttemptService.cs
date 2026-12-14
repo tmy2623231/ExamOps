@@ -28,11 +28,11 @@ public sealed class ExamAttemptService(
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true };
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
-    public async Task<PagedResult<MyExamRow>> GetMyExamsAsync(int pageIndex, int pageSize)
+    public async Task<PagedResult<MyExamRow>> GetMyExamsAsync(int pageIndex, int pageSize, long? priorityTaskId = null)
     {
         await currentUser.LoadAsync();
         var userId = RequireCandidate();
-        return await attempts.GetMyPagedAsync(uow.Db, userId, Math.Max(1, pageIndex), Math.Clamp(pageSize, 1, 100));
+        return await attempts.GetMyPagedAsync(uow.Db, userId, Math.Max(1, pageIndex), Math.Clamp(pageSize, 1, 100), priorityTaskId);
     }
 
     public async Task<Result<StartAttemptResult>> StartAsync(long assignmentId, StartExamInput input, ApiAuditMetadata? api = null)
@@ -288,12 +288,84 @@ public sealed class ExamAttemptService(
         var finalAttempt = snapshot?.AttemptId is { } finalId
             ? await attempts.GetAttemptNoAsync(uow.Db, finalId)
             : null;
+        var policy = AnswerReviewPolicy.IsValid(task.AnswerReviewPolicy) ? task.AnswerReviewPolicy : AnswerReviewPolicy.Default;
+        var releaseNo = published && task.ResultReleaseId is { } releaseId
+            ? await reports.GetReleaseNoAsync(uow.Db, releaseId)
+            : null;
+
+        // 严格防泄密门控：必须同时满足「已发布且有本人快照」「非作答中/已作废」「策略非 Disabled」。
+        // 任一条件不满足时根本不查询标准答案与解析表，ReviewItems 保持 null。
+        var canReview = published && snapshot is not null
+            && attempt.Status is not (AttemptStatus.InProgress or AttemptStatus.Voided)
+            && policy != AnswerReviewPolicy.Disabled;
+        IReadOnlyList<AttemptReviewItemDto>? reviewItems = null;
+        var totalQuestions = 0;
+        var wrongQuestions = 0;
+        if (canReview)
+        {
+            var items = await BuildReviewItemsAsync(attempt);
+            totalQuestions = items.Count;
+            wrongQuestions = items.Count(x => !x.IsCorrect);
+            // WrongOnlyAfterRelease 在服务端过滤，答对题目不连带标准答案/解析序列化下发。
+            reviewItems = policy == AnswerReviewPolicy.WrongOnlyAfterRelease
+                ? items.Where(x => !x.IsCorrect).ToArray()
+                : items;
+        }
+
         return new AttemptResultDto(attempt.Id, task.Id, task.Title, attempt.AttemptNo, attempt.Status, task.ResultStatus,
             snapshot?.FinalScore, snapshot?.MaxScore ?? attempt.MaxScore, published && snapshot is not null,
-            attempt.SubmittedAt, attempt.GradedAt, snapshot?.AttemptId, finalAttempt,
-            published && task.ResultReleaseId is { } releaseId
-                ? await reports.GetReleaseNoAsync(uow.Db, releaseId)
-                : null);
+            attempt.SubmittedAt, attempt.GradedAt, snapshot?.AttemptId, finalAttempt, releaseNo,
+            policy, totalQuestions, wrongQuestions, reviewItems);
+    }
+
+    private async Task<IReadOnlyList<AttemptReviewItemDto>> BuildReviewItemsAsync(ExamAttempt attempt)
+    {
+        var stored = Deserialize<StoredPaper>(attempt.PaperSnapshotJson);
+        var snapshotQuestions = stored.Sections.SelectMany(x => x.Questions).ToArray();
+        var versionIds = snapshotQuestions.Select(x => x.QuestionVersionId).Distinct().ToArray();
+        if (versionIds.Length == 0) return [];
+
+        var answerMap = (await attempts.GetAnswersNoTrackingAsync(uow.Db, attempt.Id))
+            .ToDictionary(x => x.QuestionVersionId);
+        var sourceMap = (await attempts.GetQuestionReviewSourcesAsync(uow.Db, versionIds))
+            .ToDictionary(x => x.QuestionVersionId);
+
+        var items = new List<AttemptReviewItemDto>(snapshotQuestions.Length);
+        for (var index = 0; index < snapshotQuestions.Length; index++)
+        {
+            var question = snapshotQuestions[index];
+            sourceMap.TryGetValue(question.QuestionVersionId, out var source);
+            answerMap.TryGetValue(question.QuestionVersionId, out var answer);
+            var candidate = answer?.AnswerJson;
+            var unanswered = answer is null || string.IsNullOrWhiteSpace(candidate) || candidate == "{}";
+            var correctJson = source?.AnswerJson ?? "{}";
+            IReadOnlyList<string> correctValues = unanswered ? [] : AnswerValues(correctJson, question.Type);
+            var candidateValues = AnswerValues(candidate, question.Type);
+            var grade = AnswerValidator.Grade(question.Type, candidateValues, correctValues);
+            var isCorrect = !unanswered && grade.IsValid && grade.IsCorrect;
+            items.Add(new AttemptReviewItemDto(
+                index + 1, question.Type, question.Stem, question.Options,
+                unanswered ? null : candidate, correctJson, source?.Analysis,
+                unanswered ? 0m : answer!.Score, question.Score, isCorrect));
+        }
+        return items;
+    }
+
+    private static IReadOnlyList<string> AnswerValues(string? json, string type)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return [];
+        try
+        {
+            var parsed = QuestionAnswerJson.Read(json, type);
+            return type switch
+            {
+                "TrueFalse" => [parsed.TrueFalseAnswer ? "A" : "B"],
+                "MultipleChoice" => parsed.Values,
+                "SingleChoice" => string.IsNullOrWhiteSpace(parsed.Value) ? [] : [parsed.Value],
+                _ => []
+            };
+        }
+        catch (Exception) { return []; } // 畸形答案 JSON 一律按未答处理，绝不猜测标准答案。
     }
 
     public async Task<Result> VoidAsync(long attemptId, VoidAttemptInput input, ApiAuditMetadata? api = null)

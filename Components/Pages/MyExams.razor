@@ -45,7 +45,13 @@
                 var canStart = ExamLabels.CanStart(exam, TimeFormat.ToLocal(Clock.UtcNow));
                 var isHighlighted = HighlightTaskId.HasValue && exam.TaskId == HighlightTaskId.Value;
                 <article class="card exam-card @(isHighlighted ? "exam-card--highlight" : null)">
-                    <div class="exam-card__head"><div class="exam-card__title"><h2>@exam.TaskTitle</h2><p>@exam.TaskCode</p></div><span class="badge @ExamLabels.BadgeClass(exam.Status)">@ExamLabels.AssignmentStatus(exam.Status)</span></div>
+                    <div class="exam-card__head">
+                        <div class="exam-card__title"><h2>@exam.TaskTitle</h2><p>@exam.TaskCode</p></div>
+                        <div class="exam-card__badges">
+                            @if (isHighlighted) { <span class="badge badge-info" aria-label="该任务由直达链接置顶显示">直达任务</span> }
+                            <span class="badge @ExamLabels.BadgeClass(exam.Status)">@ExamLabels.AssignmentStatus(exam.Status)</span>
+                        </div>
+                    </div>
                     <dl class="exam-card__facts">
                         <div><dt>开放时间</dt><dd>@TimeFormat.Display(exam.AvailableFrom)</dd></div>
                         <div><dt>结束时间</dt><dd>@TimeFormat.Display(exam.AvailableTo)</dd></div>
@@ -109,7 +115,7 @@
         _loading = true; _loadError = null;
         try
         {
-            var result = await Service.GetMyExamsAsync(_pageIndex, PageSize);
+            var result = await Service.GetMyExamsAsync(_pageIndex, PageSize, HighlightTaskId);
             if (version != _loadVersion) return;
             _result = result;
         }

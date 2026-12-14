@@ -28,6 +28,7 @@ public sealed class ExamTaskConfiguration : IEntityTypeConfiguration<ExamTask>
         builder.Property(x => x.RetakeDeadlineAt).HasColumnName("retake_deadline_at").HasColumnType("timestamptz");
         builder.Property(x => x.PassScore).HasColumnName("pass_score").HasPrecision(6, 2);
         builder.Property(x => x.ResultReleasePolicy).HasColumnName("result_release_policy").HasDefaultValue("AfterClose").IsRequired();
+        builder.Property(x => x.AnswerReviewPolicy).HasColumnName("answer_review_policy").HasDefaultValue("WrongOnlyAfterRelease").IsRequired();
         builder.Property(x => x.ResultStatus).HasColumnName("result_status").HasDefaultValue("Unpublished").IsRequired();
         builder.Property(x => x.ResultReleaseId).HasColumnName("result_release_id");
         builder.Property(x => x.ResultPublishedAt).HasColumnName("result_published_at").HasColumnType("timestamptz");
@@ -66,6 +67,7 @@ public sealed class ExamTaskConfiguration : IEntityTypeConfiguration<ExamTask>
             t.HasCheckConstraint("ck_exam_task_score_policy", "score_policy IN ('Latest','Highest','First','Average')");
             t.HasCheckConstraint("ck_exam_task_approval", "retake_approval IN ('None','Manager')");
             t.HasCheckConstraint("ck_exam_task_release", "result_release_policy IN ('Immediate','AfterClose','Manual')");
+            t.HasCheckConstraint("ck_exam_task_answer_review", "answer_review_policy IN ('Disabled','WrongOnlyAfterRelease','FullAfterRelease')");
             t.HasCheckConstraint("ck_exam_task_pass_score", "pass_score IS NULL OR (pass_score >= 0 AND pass_score <= 9999.99)");
             t.HasCheckConstraint("ck_exam_task_result_status", "result_status IN ('Unpublished','Published','Withdrawn')");
             t.HasCheckConstraint("ck_exam_task_late_policy", "late_score_policy IN ('Score','Zero')");

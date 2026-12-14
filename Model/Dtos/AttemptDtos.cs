@@ -30,10 +30,18 @@ public sealed class SaveAnswersInput
 public sealed record SaveAnswerItemInput(long QuestionVersionId, string? AnswerJson);
 public sealed record SubmitAttemptInput(long RowVersion);
 public sealed record AttemptSubmitResult(long AttemptId, string Status, decimal? Score, decimal MaxScore, DateTime SubmittedAt, bool Replayed);
+/// <summary>单题回顾视图；解析与标准答案仅在服务端防泄密门控通过后才会填充并下发。</summary>
+public sealed record AttemptReviewItemDto(
+    int SortOrder, string QuestionType, string Stem, IReadOnlyList<AttemptOptionDto> Options,
+    string? CandidateAnswerJson, string CorrectAnswerJson, string? Analysis,
+    decimal Score, decimal MaxScore, bool IsCorrect);
+
 public sealed record AttemptResultDto(
     long AttemptId, long TaskId, string TaskTitle, int AttemptNo, string Status, string ResultStatus,
     decimal? Score, decimal MaxScore, bool IsPublished, DateTime? SubmittedAt, DateTime? GradedAt,
-    long? FinalAttemptId = null, int? FinalAttemptNo = null, int? ReleaseNo = null);
+    long? FinalAttemptId = null, int? FinalAttemptNo = null, int? ReleaseNo = null,
+    string AnswerReviewPolicy = "WrongOnlyAfterRelease", int TotalQuestionCount = 0,
+    int WrongQuestionCount = 0, IReadOnlyList<AttemptReviewItemDto>? ReviewItems = null);
 public sealed record AttemptEventRow(
     long Id, string EventType, string PayloadJson, DateTime OccurredAt, long? ActorId, string? ActorName);
 public sealed record VoidAttemptInput(long RowVersion, string Reason);

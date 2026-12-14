@@ -71,7 +71,7 @@ public sealed class ExamTaskRepository
                      where assignment.TaskId == task.Id && attempt.Status == "InProgress"
                      select assignment.Id).Count(),
                     task.PublishedAt, task.ClosedAt, task.RevokedAt, task.ArchivedAt,
-                    task.CreatedAt, task.RowVersion)).FirstOrDefaultAsync();
+                    task.CreatedAt, task.RowVersion, task.AnswerReviewPolicy)).FirstOrDefaultAsync();
     }
 
     public Task<ExamTask?> GetTrackedAsync(ExamDbContext db, long taskId)

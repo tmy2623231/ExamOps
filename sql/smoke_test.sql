@@ -77,7 +77,17 @@ DECLARE
     v_p5_task bigint;
     v_p5_assignment bigint;
     v_p5_attempt bigint;
+    v_schema_version text;
+    v_review_policy text;
+    v_expired_user bigint;
+    v_expired_assignment bigint;
+    v_status text;
 BEGIN
+    SELECT schema_version INTO v_schema_version FROM schema_meta WHERE id = 1;
+    IF v_schema_version <> '1.2.0' THEN
+        RAISE EXCEPTION 'schema version assertion failed: expected 1.2.0, got %', COALESCE(v_schema_version, 'missing');
+    END IF;
+
     -- Unique fixtures keep the smoke suite safe against a non-empty database.
     LOOP
         v_root_segment := lpad((floor(random() * 900 + 100))::integer::text, 3, '0');
@@ -348,6 +358,16 @@ BEGIN
     VALUES (v_root, 'SMOKE-TASK-' || v_token, '冒烟考试', DATE '2030-01-01',
             timestamp '2030-01-01 09:00:00', timestamp '2030-01-01 10:00:00', v_manager)
     RETURNING id INTO v_task;
+    -- answer_review_policy 列必须存在、默认 WrongOnlyAfterRelease，并拒绝非法值。
+    SELECT answer_review_policy INTO v_review_policy FROM exam_task WHERE id = v_task;
+    IF v_review_policy <> 'WrongOnlyAfterRelease' THEN
+        RAISE EXCEPTION 'answer review policy default assertion failed: %', COALESCE(v_review_policy, 'missing');
+    END IF;
+    BEGIN
+        UPDATE exam_task SET answer_review_policy = 'Bogus' WHERE id = v_task;
+        RAISE EXCEPTION 'invalid answer review policy was accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
     UPDATE exam_task SET paper_version_id = v_paper_version, status = 'Published', published_at = now() WHERE id = v_task;
     BEGIN
         UPDATE exam_task SET status = 'Draft' WHERE id = v_task;
@@ -575,6 +595,31 @@ BEGIN
         RAISE EXCEPTION 'retake_grant was mutated';
     EXCEPTION WHEN check_violation OR insufficient_privilege THEN NULL;
     END;
+    -- Expired 安排：无 retake_grant 时重开必须被守卫拒绝；先落 retake_grant 后重开必须成功。
+    INSERT INTO app_user(username, display_name, password_hash, status, primary_department_id)
+    VALUES ('smoke_expired_' || v_token, '过期冒烟考生', '', 'Active', v_child) RETURNING id INTO v_expired_user;
+    INSERT INTO user_department(user_id, department_id, is_primary) VALUES (v_expired_user, v_child, true);
+    INSERT INTO exam_assignment(task_id, user_id, department_id_snapshot, status, available_from, available_to)
+    VALUES (v_task, v_expired_user, v_child, 'Pending',
+            timestamp '2030-01-01 09:00:00', timestamp '2030-01-01 10:00:00')
+    RETURNING id INTO v_expired_assignment;
+    UPDATE exam_assignment SET status = 'Available' WHERE id = v_expired_assignment;
+    UPDATE exam_assignment SET status = 'Expired' WHERE id = v_expired_assignment;
+    BEGIN
+        UPDATE exam_assignment SET status = 'Available', available_to = timestamp '2030-01-02 10:00:00'
+        WHERE id = v_expired_assignment;
+        RAISE EXCEPTION 'expired assignment was reopened without a retake grant';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    INSERT INTO retake_grant(assignment_id, extra_attempts, reason, granted_by, idempotency_key)
+    VALUES (v_expired_assignment, 1, 'smoke expired reopen grant', v_manager, v_token || '-expired-retake-key');
+    UPDATE exam_assignment SET status = 'Available', available_to = timestamp '2030-01-02 10:00:00',
+        row_version = row_version + 1 WHERE id = v_expired_assignment;
+    SELECT status INTO v_status FROM exam_assignment WHERE id = v_expired_assignment;
+    IF v_status <> 'Available' THEN
+        RAISE EXCEPTION 'expired assignment reopen assertion failed: %', v_status;
+    END IF;
+
     INSERT INTO revocation_record(target_type, target_id, scope, reason, actor_id, idempotency_key)
     VALUES ('ExamAssignment', v_old_assignment, 'KeepScore', 'smoke revocation record reason', v_manager, v_token || '-revoke-key');
     BEGIN

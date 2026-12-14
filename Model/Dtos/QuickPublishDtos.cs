@@ -33,7 +33,8 @@ public sealed record QuickPublishRequest(
     string ResultReleasePolicy,
     bool AssignWholeDepartment,
     bool IncludeDescendants,
-    string? IdempotencyKey = null);
+    string? IdempotencyKey = null,
+    string AnswerReviewPolicy = "WrongOnlyAfterRelease");
 
 public sealed record QuickPublishResult(
     long PaperId,

@@ -48,6 +48,13 @@ public static class ExamLabels
     {
         "Immediate" => "交卷后立即公布", "AfterClose" => "考试关闭后公布", "Manual" => "管理员手动公布", _ => value
     };
+    public static string AnswerReviewPolicy(string? policy) => policy switch
+    {
+        "Disabled" => "成绩公布后不开放解析",
+        "WrongOnlyAfterRelease" => "公布后仅看错题与解析",
+        "FullAfterRelease" => "公布后可查看全部解析",
+        _ => "公布后仅看错题与解析"
+    };
     public static string ResultStatus(string value) => value switch
     {
         "Unpublished" => "未公布", "Published" => "已公布", "Withdrawn" => "已撤回", _ => value

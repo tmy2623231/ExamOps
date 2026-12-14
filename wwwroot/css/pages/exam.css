@@ -176,3 +176,62 @@
   .exam-toolbar, .exam-attempt-header, .exam-question-card { padding: var(--space-3); }
   .exam-facts, .exam-section-head, .exam-form__footer { padding: var(--space-3) var(--space-4); }
 }
+
+/* ===== R10 Stage 3：直达徽标 / 沉浸答题 / 错题解析（全部使用语义 tokens，0 裸色值） ===== */
+.exam-card__badges { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); }
+
+.exam-view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-2); }
+.exam-view-toolbar .btn { min-height: 44px; }
+.exam-view-toolbar .field-hint { margin-left: auto; }
+
+.exam-flag-btn { min-height: 36px; margin-left: var(--space-2); border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-ink-2); }
+.exam-flag-btn.is-flagged { color: var(--color-warning-ink); background: var(--color-warning-soft); border-color: var(--color-warning); }
+.exam-flag-btn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+.exam-question-card.is-active { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+.exam-question-card.is-flagged { border-left: 4px solid var(--color-warning); }
+.exam-question-jump.is-flagged { color: var(--color-warning-ink); background: var(--color-warning-soft); border-color: var(--color-warning); }
+.exam-question-jump.is-active { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.exam-nav-counts { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-3); color: var(--color-ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+
+.exam-single-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); margin-top: var(--space-5); padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-2); }
+.exam-single-nav .btn { min-height: 44px; }
+
+.exam-submit-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.exam-submit-pill { min-width: 40px; min-height: 40px; padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-ink); cursor: pointer; font-weight: 700; }
+.exam-submit-pill.is-unanswered { color: var(--color-danger-ink); background: var(--color-danger-soft); border-color: var(--color-danger); }
+.exam-submit-pill.is-flagged { color: var(--color-warning-ink); background: var(--color-warning-soft); border-color: var(--color-warning); }
+.exam-submit-pill:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+.exam-review-summary { margin: 0 0 var(--space-4); }
+.exam-review-perfect { padding: var(--space-5); border: 1px solid var(--color-success); border-radius: var(--radius-md); background: var(--color-success-soft); color: var(--color-success-ink); }
+.exam-review-perfect p { margin: var(--space-2) 0 0; }
+.exam-review-list { display: grid; gap: var(--space-4); padding: var(--space-5) var(--space-6); }
+.exam-review-card { min-width: 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-2); }
+.exam-review-card.is-wrong { border-left: 4px solid var(--color-danger); }
+.exam-review-card.is-correct { border-left: 4px solid var(--color-success); }
+.exam-review-card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.exam-review-card h3 { margin: 0 0 var(--space-3); font-size: var(--text-md); line-height: var(--leading-relaxed); white-space: pre-wrap; overflow-wrap: anywhere; }
+.exam-review-options { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.exam-review-options li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 40px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.exam-review-options li.is-candidate { background: var(--color-info-soft); border-color: var(--color-info); }
+.exam-review-options li.is-answer { background: var(--color-success-soft); border-color: var(--color-success); }
+.exam-review-option-label { font-weight: 700; }
+.exam-review-option-marks { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+.exam-review-analysis { margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-ink-2); line-height: var(--leading-relaxed); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .exam-view-toolbar .field-hint { margin-left: 0; flex-basis: 100%; }
+  .exam-review-list { padding: var(--space-4); }
+}
+
+@media (max-width: 375px) {
+  .exam-view-toolbar, .exam-single-nav, .exam-review-card { padding: var(--space-2); }
+  .exam-view-toolbar .btn, .exam-single-nav .btn { flex: 1 1 auto; }
+  .exam-submit-pill { min-width: 36px; min-height: 36px; padding: 0 var(--space-2); }
+  .exam-review-option-marks { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-page *, .exam-page *::before, .exam-page *::after { scroll-behavior: auto !important; transition-duration: var(--duration-none) !important; animation-duration: var(--duration-none) !important; animation-iteration-count: 1 !important; }
+}

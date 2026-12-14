@@ -26,6 +26,7 @@ public static class ExamTaskValidator
         if (input.PassScore is < 0 or > 9999.99m) return Result.Fail("及格分必须在 0–9999.99 之间", "VALIDATION_ERROR");
         if (input.ResultReleasePolicy is not ("Immediate" or "AfterClose" or "Manual")) return Result.Fail("成绩发布策略无效", "VALIDATION_ERROR");
         if (input.LateScorePolicy is not ("Score" or "Zero")) return Result.Fail("迟到成绩策略无效", "VALIDATION_ERROR");
+        if (!AnswerReviewPolicy.IsValid(input.AnswerReviewPolicy)) return Result.Fail("解析开放策略无效", "VALIDATION_ERROR");
         return Result.Ok();
     }
 
@@ -42,6 +43,7 @@ public static class ExamTaskValidator
         if (input.PassScore is < 0 or > 9999.99m) return Result.Fail("及格分必须在 0–9999.99 之间", "VALIDATION_ERROR");
         if (input.ResultReleasePolicy is not ("Immediate" or "AfterClose" or "Manual")) return Result.Fail("成绩发布策略无效", "VALIDATION_ERROR");
         if (input.LateScorePolicy is not ("Score" or "Zero")) return Result.Fail("迟到成绩策略无效", "VALIDATION_ERROR");
+        if (!AnswerReviewPolicy.IsValid(input.AnswerReviewPolicy)) return Result.Fail("解析开放策略无效", "VALIDATION_ERROR");
         return Result.Ok();
     }
 

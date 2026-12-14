@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Claims;
 using ExamOps.Api;
 using ExamOps.BLL;
 using ExamOps.Components;
@@ -322,9 +323,62 @@ app.MapPost("/auth/login", async (HttpContext httpContext, [FromForm] string? us
     var principal = preparer.CreatePrincipal(result.Value);
     var authProps = preparer.CreateAuthProperties(persistent);
     await httpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
-    var destination = result.Value.MustChangePassword ? "/account/password" : (IsLocalReturnUrl(returnUrl) ? returnUrl! : "/");
+    // 首次强制改密时保留原始目标，改密成功后由 /auth/change-password 直接 302 回去，无需二次登录。
+    var destination = result.Value.MustChangePassword
+        ? MustChangePasswordMiddleware.BuildPasswordChangeUrl(returnUrl)
+        : (IsLocalReturnUrl(returnUrl) ? returnUrl! : "/");
     return Results.LocalRedirect(destination);
 }).AllowAnonymous().RequireRateLimiting("login");
+
+static string BuildPasswordChangeErrorUrl(string code, string? returnUrl)
+{
+    var safeCode = code switch
+    {
+        "empty" or "mismatch" or "length" or "invalid_current" or "unchanged" or "failed" => code,
+        _ => "failed"
+    };
+    var query = $"error={safeCode}";
+    if (MustChangePasswordMiddleware.IsSafePostLoginTarget(returnUrl))
+        query += $"&returnUrl={Uri.EscapeDataString(returnUrl!)}";
+    return $"/account/password?{query}";
+}
+
+// 静态 SSR 改密端点：成功即覆盖续签加密 Cookie（新 RowVersion + MustChangePassword=false）并直达 returnUrl。
+// 全程服务端 302，不在 Blazor 渲染期抛 NavigationException，也不需要用户手工重新登录。
+app.MapPost("/auth/change-password", async (HttpContext httpContext, [FromForm] string? currentPassword,
+    [FromForm] string? newPassword, [FromForm] string? confirmPassword, [FromForm] string? returnUrl,
+    [FromForm] string? __RequestVerificationToken) =>
+{
+    if (!long.TryParse(httpContext.User.FindFirstValue("examops_user_id"), out var userId))
+        return Results.LocalRedirect("/login");
+    if (string.IsNullOrEmpty(currentPassword) || string.IsNullOrEmpty(newPassword) || string.IsNullOrEmpty(confirmPassword))
+        return Results.LocalRedirect(BuildPasswordChangeErrorUrl("empty", returnUrl));
+    if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        return Results.LocalRedirect(BuildPasswordChangeErrorUrl("mismatch", returnUrl));
+    if (newPassword.Length is < 8 or > 128)
+        return Results.LocalRedirect(BuildPasswordChangeErrorUrl("length", returnUrl));
+
+    var services = httpContext.RequestServices;
+    var result = await services.GetRequiredService<AuthService>().ChangePasswordAndLoadUserAsync(userId, currentPassword, newPassword);
+    if (!result.IsSuccess || result.Value is null)
+    {
+        var code = result.Code switch
+        {
+            "INVALID_CURRENT_PASSWORD" => "invalid_current",
+            "PASSWORD_UNCHANGED" => "unchanged",
+            _ => "failed"
+        };
+        return Results.LocalRedirect(BuildPasswordChangeErrorUrl(code, returnUrl));
+    }
+
+    var auth = await httpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    var persistent = auth?.Properties?.IsPersistent ?? false;
+    var preparer = services.GetRequiredService<SignInPreparer>();
+    var principal = preparer.CreatePrincipal(result.Value);
+    var authProps = preparer.CreateAuthProperties(persistent);
+    await httpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
+    return Results.LocalRedirect(MustChangePasswordMiddleware.IsSafePostLoginTarget(returnUrl) ? returnUrl! : "/");
+}).RequireAuthorization();
 
 app.MapPost("/logout", async (HttpContext httpContext, [FromForm] string? __RequestVerificationToken) =>
 {

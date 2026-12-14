@@ -45,6 +45,15 @@
         @if (!string.IsNullOrWhiteSpace(_saveError)) { <Alert Kind="danger" Message="@_saveError" /><button type="button" class="btn btn-secondary" @onclick="ResyncAsync"><Icon Name="refresh" />重新同步服务器答卷</button> }
         <div class="exam-save-status" role="status" aria-live="polite"><span>@SaveStatus</span><span>已答 @AnsweredCount / @_questions.Count() 题</span><button type="button" class="btn btn-secondary" disabled="@(_saveBusy || !_detail.CanSave || _dirty.Count == 0)" @onclick="() => SaveAnswersAsync()"><Icon Name="check" />@(_saveBusy ? "正在保存…" : "立即保存")</button></div>
 
+        @if (_questions.Count > 0 && Editable)
+        {
+            <div class="exam-view-toolbar" role="group" aria-label="作答视图模式">
+                <button type="button" class="btn btn-sm @(_viewMode == "all" ? "btn-primary" : "btn-secondary")" aria-pressed="@(_viewMode == "all")" @onclick='() => SetViewModeAsync("all")'>整卷浏览</button>
+                <button type="button" class="btn btn-sm @(_viewMode == "single" ? "btn-primary" : "btn-secondary")" aria-pressed="@(_viewMode == "single")" @onclick='() => SetViewModeAsync("single")'>逐题专注</button>
+                <span class="field-hint">快捷键：1–6 / A–D 选项 · ← → 切题 · F 标记待查</span>
+            </div>
+        }
+
         @if (_questions.Count == 0)
         {
             <section class="card"><EmptyState Title="试卷没有可用题目" Description="当前答卷快照不含题目，无法继续作答。请联系监考人员处理。" IconName="alert" /></section>
@@ -61,10 +70,19 @@
                 {
                     <section aria-labelledby="section-@(section.SectionId)">
                         <h2 id="section-@(section.SectionId)">@(section.Title)</h2>
-                        @foreach (var question in section.Questions)
+                        @foreach (var question in section.Questions.Where(IsQuestionVisible))
                         {
-                            <article class="card exam-question-card" id="q-@question.QuestionVersionId">
-                                <div class="exam-question-card__head"><span class="badge badge-neutral">第 @QuestionNumber(question.QuestionVersionId) 题 · @ExamLabels.QuestionType(question.Type)</span><span class="field-hint">@question.Score.ToString("0.##") 分</span></div>
+                            var questionIndex = QuestionIndex(question.QuestionVersionId);
+                            var flagged = IsFlagged(question.QuestionVersionId);
+                            <article class="card exam-question-card @(questionIndex == _activeQuestionIndex ? "is-active" : null) @(flagged ? "is-flagged" : null)"
+                                     id="q-@question.QuestionVersionId" data-question-index="@questionIndex" data-question-id="@question.QuestionVersionId">
+                                <div class="exam-question-card__head">
+                                    <span>
+                                        <span class="badge badge-neutral">第 @QuestionNumber(question.QuestionVersionId) / @_questions.Count 题 · @ExamLabels.QuestionType(question.Type)</span>
+                                        <button type="button" class="btn btn-ghost btn-sm exam-flag-btn @(flagged ? "is-flagged" : null)" aria-pressed="@flagged" aria-label="@(flagged ? "取消标记待查" : "标记待查")" @onclick="() => ToggleFlagAsync(question)">@(flagged ? "★ 已标记待查" : "☆ 标记待查")</button>
+                                    </span>
+                                    <span class="field-hint">@question.Score.ToString("0.##") 分</span>
+                                </div>
                                 <h3>@question.Stem</h3>
                                 @if (question.Type == "SingleChoice")
                                 {
@@ -100,18 +118,32 @@
                         }
                     </section>
                 }
+                @if (_viewMode == "single" && ActiveQuestion is not null)
+                {
+                    <div class="exam-single-nav" role="group" aria-label="逐题操作">
+                        <button type="button" class="btn btn-secondary" disabled="@(_activeQuestionIndex <= 0)" @onclick="PrevQuestionAsync">← 上一题</button>
+                        <button type="button" class="btn @(IsFlagged(ActiveQuestion.QuestionVersionId) ? "btn-primary" : "btn-secondary")" aria-pressed="@IsFlagged(ActiveQuestion.QuestionVersionId)" @onclick="() => ToggleFlagAsync(ActiveQuestion)">@(IsFlagged(ActiveQuestion.QuestionVersionId) ? "★ 取消标记 (F)" : "☆ 标记待查 (F)")</button>
+                        <button type="button" class="btn btn-secondary" disabled="@(_activeQuestionIndex >= _questions.Count - 1)" @onclick="NextQuestionAsync">下一题 →</button>
+                    </div>
+                }
             </div>
             <aside id="attempt-question-nav" class="card exam-question-nav @(_mobileNavOpen ? "is-open" : null)" aria-label="题目导航">
                 <h2>题目导航</h2>
+                <p class="exam-nav-counts" aria-live="polite">已答 @AnsweredCount · 待查 @FlaggedCount · 未答 @UnansweredCount</p>
                 <div class="exam-question-grid">
-                    @foreach (var question in _questions)
+                    @for (var i = 0; i < _questions.Count; i++)
                     {
+                        var question = _questions[i];
                         var number = QuestionNumber(question.QuestionVersionId);
                         var answered = IsAnswered(question.QuestionVersionId);
-                        <a class="exam-question-jump @(answered ? "is-answered" : null)" href="#q-@question.QuestionVersionId" aria-label="第 @number 题，@(answered ? "已答" : "未答")">@number</a>
+                        var flagged = IsFlagged(question.QuestionVersionId);
+                        var stateText = flagged ? "待查" : answered ? "已答" : "未答";
+                        <a class="exam-question-jump @(answered ? "is-answered" : null) @(flagged ? "is-flagged" : null) @(i == _activeQuestionIndex ? "is-active" : null)"
+                           href="#q-@question.QuestionVersionId" @onclick="() => JumpToAsync(i)"
+                           aria-label="@($"第 {number} 题，{stateText}{(flagged ? "（已标记待查）" : "")}")">@number@(flagged ? " ★" : null)</a>
                     }
                 </div>
-                <p class="field-hint">绿色编号表示已作答，不代表判分结果。</p>
+                <p class="field-hint">绿色编号表示已作答，★ 表示标记待查；均不代表判分结果。</p>
                 <button type="button" class="btn btn-primary w-full" @onclick="RequestSubmit"><Icon Name="check" />交卷</button>
             </aside>
         </div>
@@ -121,12 +153,37 @@
 
 <Modal IsOpen="_submitOpen" Title="确认交卷" OnClose="CloseSubmit">
     <ChildContent>
-        <p class="exam-confirm-copy">交卷后答案不可修改，系统将立即进行客观题阅卷。当前已答 @AnsweredCount / @_questions.Count() 题，还有 @(_questions.Count() - AnsweredCount) 题未答。</p>
-        @if (AnsweredCount < _questions.Count()) { <Alert Kind="warning" Message="仍有未作答题目。未答题目的成绩将按 0 分处理，请确认是否继续。" /> }
-        <label class="checkbox-row exam-check-row"><input type="checkbox" @bind="_submitAcknowledged" /><span>我已核对答案，确认结束本次考试。</span></label>
+        @if (CanSubmitDirectly)
+        {
+            <p class="exam-confirm-copy">全部 @_questions.Count 题已作答且无标记待查，可直接一键交卷。交卷后答案不可修改，系统将立即进行客观题阅卷。</p>
+        }
+        else
+        {
+            <p class="exam-confirm-copy">交卷后答案不可修改，系统将立即进行客观题阅卷。当前已答 @AnsweredCount / @_questions.Count 题，未答 @UnansweredCount 题，标记待查 @FlaggedCount 题。</p>
+            <Alert Kind="warning" Message="存在未作答或标记待查题目，请点击题号直达检查；未答题成绩按 0 分处理。" />
+            @if (UnansweredQuestions.Count > 0)
+            {
+                <div class="exam-submit-pills"><strong class="field-hint">未答题号（点击直达）：</strong>
+                    @foreach (var question in UnansweredQuestions)
+                    {
+                        <button type="button" class="exam-submit-pill is-unanswered" @onclick="() => JumpFromSubmitAsync(QuestionIndex(question.QuestionVersionId))">@QuestionNumber(question.QuestionVersionId)</button>
+                    }
+                </div>
+            }
+            @if (FlaggedQuestions.Count > 0)
+            {
+                <div class="exam-submit-pills"><strong class="field-hint">标记待查（点击直达）：</strong>
+                    @foreach (var question in FlaggedQuestions)
+                    {
+                        <button type="button" class="exam-submit-pill is-flagged" @onclick="() => JumpFromSubmitAsync(QuestionIndex(question.QuestionVersionId))">@QuestionNumber(question.QuestionVersionId)</button>
+                    }
+                </div>
+            }
+            <label class="checkbox-row exam-check-row"><input type="checkbox" @bind="_submitAcknowledged" /><span>我已确认检查并提交本次答卷。</span></label>
+        }
         @if (!string.IsNullOrWhiteSpace(_saveError)) { <Alert Kind="danger" Message="@_saveError" /> }
     </ChildContent>
-    <FooterContent><button type="button" class="btn btn-secondary" disabled="@_submitting" @onclick="CloseSubmit">继续答题</button><button type="button" class="btn btn-primary" disabled="@(_submitting || !_submitAcknowledged || !_detail!.CanSubmit)" @onclick="SubmitAsync">@(_submitting ? "正在交卷…" : "确认交卷")</button></FooterContent>
+    <FooterContent><button type="button" class="btn btn-secondary" disabled="@_submitting" @onclick="CloseSubmit">继续答题</button><button type="button" class="btn btn-primary" disabled="@(_submitting || (!CanSubmitDirectly && !_submitAcknowledged) || !_detail!.CanSubmit)" @onclick="SubmitAsync">@(_submitting ? "正在交卷…" : "确认交卷")</button></FooterContent>
 </Modal>
 
 @code {
@@ -165,9 +222,14 @@
     private bool _submitAcknowledged;
     private bool _online = true;
     private bool _jsInitialized;
+    private bool _flagsLoaded;
     private bool _draftChecked;
     private bool _deadlineSaveHandled;
     private bool _mobileNavOpen;
+    private string _viewMode = "all";
+    private int _activeQuestionIndex;
+    private int? _pendingFocusIndex;
+    private readonly HashSet<long> _flagged = [];
     private DateTime? _savedAt;
     private string? _loadError;
     private string? _saveError;
@@ -307,7 +369,7 @@
             _module = await JS.InvokeAsync<IJSObjectReference>("import", $"./Components/Pages/ExamAttempt.razor.js?v={ExamOps.Infra.StaticAssets.Version}");
             if (_disposed) { await _module.DisposeAsync(); return; }
             _dotNetRef ??= DotNetObjectReference.Create(this);
-            await _module.InvokeVoidAsync("init", Id, _dotNetRef, CurrentUserId);
+            await _module.InvokeVoidAsync("init", Id, _dotNetRef, CurrentUserId, _questions.Count);
             if (_disposed) return;
             _jsInitialized = true;
         }
@@ -333,9 +395,27 @@
                     _draftRevision++;
                     await SaveAnswersAsync();
                 }
-                else if (draft.Count > 0) { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId); }
+                else if (draft.Count > 0) { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId, false); }
             }
-            else { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId); }
+            else { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId, false); }
+        }
+        // 在草稿清理之后再读取视图偏好与标记，避免被上面的 clearDraft 抹掉。
+        if (!_flagsLoaded)
+        {
+            _flagsLoaded = true;
+            var storedMode = await _module.InvokeAsync<string>("getViewMode");
+            _viewMode = storedMode == "single" ? "single" : "all";
+            var storedFlags = await _module.InvokeAsync<long[]>("loadFlags", Id, CurrentUserId);
+            _flagged.Clear();
+            foreach (var id in storedFlags)
+                if (_questions.Any(q => q.QuestionVersionId == id)) _flagged.Add(id);
+            StateHasChanged();
+        }
+        if (_pendingFocusIndex is { } pendingFocus)
+        {
+            _pendingFocusIndex = null;
+            try { await _module.InvokeVoidAsync("focusQuestion", Id, pendingFocus); }
+            catch (JSDisconnectedException) { }
         }
         if (_disposed || _authoritativeSync || _draftRevision == _lastDraftRevision) return;
         _lastDraftRevision = _draftRevision;
@@ -347,7 +427,7 @@
             if (_disposed || _authoritativeSync || generation != _draftGeneration || revision != _draftRevision) return;
             _draftWarning = stored ? null : "本机浏览器草稿备份不可用；服务器自动保存仍有效，但断线前请勿关闭或刷新页面。";
         }
-        else { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId); _draftWarning = null; }
+        else { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId, false); _draftWarning = null; }
     }
 
     private bool Editable => !_disposed && !_loading && !_authoritativeSync && !_submitting && _detail?.CanSave == true && _remaining > TimeSpan.Zero;
@@ -355,6 +435,78 @@
     private int QuestionNumber(long questionId) => _questionNumbers.GetValueOrDefault(questionId);
     private bool IsAnswered(long questionId) => !string.IsNullOrWhiteSpace(Answer(questionId)) && Answer(questionId) != "{}";
     private int AnsweredCount => _questions.Count(question => IsAnswered(question.QuestionVersionId));
+    private AttemptQuestionDto? ActiveQuestion => _questions.Count > 0
+        ? _questions[Math.Clamp(_activeQuestionIndex, 0, _questions.Count - 1)] : null;
+    private IReadOnlyList<AttemptQuestionDto> UnansweredQuestions => _questions.Where(q => !IsAnswered(q.QuestionVersionId)).ToArray();
+    private IReadOnlyList<AttemptQuestionDto> FlaggedQuestions => _questions.Where(q => _flagged.Contains(q.QuestionVersionId)).ToArray();
+    private int UnansweredCount => UnansweredQuestions.Count;
+    private int FlaggedCount => FlaggedQuestions.Count;
+    private bool CanSubmitDirectly => UnansweredCount == 0 && FlaggedCount == 0;
+    private bool IsFlagged(long questionId) => _flagged.Contains(questionId);
+    private int QuestionIndex(long questionId) => Math.Max(0, _questionNumbers.GetValueOrDefault(questionId) - 1);
+    private bool IsQuestionVisible(AttemptQuestionDto question)
+        => _viewMode != "single" || ActiveQuestion?.QuestionVersionId == question.QuestionVersionId;
+
+    private async Task SetViewModeAsync(string mode)
+    {
+        _viewMode = mode == "single" ? "single" : "all";
+        if (_module is null) return;
+        try { await _module.InvokeVoidAsync("setViewMode", _viewMode); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private Task JumpToAsync(int index)
+    {
+        if (_questions.Count == 0) return Task.CompletedTask;
+        _activeQuestionIndex = Math.Clamp(index, 0, _questions.Count - 1);
+        _pendingFocusIndex = _activeQuestionIndex;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private Task PrevQuestionAsync() => JumpToAsync(_activeQuestionIndex - 1);
+    private Task NextQuestionAsync() => JumpToAsync(_activeQuestionIndex + 1);
+
+    private async Task JumpFromSubmitAsync(int index)
+    {
+        _submitOpen = false;
+        await JumpToAsync(index);
+    }
+
+    private async Task ToggleFlagAsync(AttemptQuestionDto question)
+    {
+        if (_disposed || question is null) return;
+        if (!_flagged.Add(question.QuestionVersionId)) _flagged.Remove(question.QuestionVersionId);
+        await PersistFlagsAsync();
+        StateHasChanged();
+    }
+
+    private async Task PersistFlagsAsync()
+    {
+        if (_module is null || _disposed) return;
+        var ids = _questions.Where(q => _flagged.Contains(q.QuestionVersionId)).Select(q => q.QuestionVersionId).ToArray();
+        try { await _module.InvokeVoidAsync("saveFlags", Id, CurrentUserId, ids); }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable]
+    public Task SetActiveQuestionAsync(int index) => JumpToAsync(index);
+
+    [JSInvokable]
+    public async Task ToggleFlagByIndexAsync(int index)
+    {
+        if (_disposed || index < 0 || index >= _questions.Count) return;
+        await ToggleFlagAsync(_questions[index]);
+    }
+
+    [JSInvokable]
+    public void SetViewModeFromJs(string mode)
+    {
+        if (_disposed) return;
+        _viewMode = mode == "single" ? "single" : "all";
+        StateHasChanged();
+    }
+
     private string SaveStatus => _saveBusy ? "正在保存到服务器…" : _dirty.Count > 0 ? $"有 {_dirty.Count} 题等待保存（停止编辑 30 秒后自动保存）" : _savedAt is null ? "已从服务器恢复答案" : $"已保存于 {TimeFormat.Display(_savedAt)}";
 
     private Task SetSingleAsync(AttemptQuestionDto question, string? label) => SetAnswerAsync(question, ExamAnswers.Single(label));
@@ -502,7 +654,7 @@
             if (detail.Status == "InProgress") StartCountdown(); else StopCountdown();
             if (_module is not null)
             {
-                try { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId); }
+                try { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId, false); }
                 catch (JSDisconnectedException ex) { Logger.LogWarning(ex, "重新同步后清除浏览器草稿失败，连接已断开"); }
             }
             if (!_disposed && generation == _draftGeneration && message is not null) _message = message;
@@ -531,7 +683,7 @@
 
     private async Task SubmitAsync()
     {
-        if (_disposed || _submitting || _questions.Count == 0 || !_submitAcknowledged || _detail?.CanSubmit != true) return;
+        if (_disposed || _submitting || _questions.Count == 0 || (!CanSubmitDirectly && !_submitAcknowledged) || _detail?.CanSubmit != true) return;
         if (_dirty.Count > 0 && !await SaveAnswersAsync()) return;
         _submitting = true; _saveError = null;
         try
@@ -543,6 +695,7 @@
             _draftGeneration++; _draftChecked = true;
             if (_module is not null)
             {
+                // 交卷后连同标记待查一并清理（clearDraft 默认清理 flags）。
                 try { await _module.InvokeVoidAsync("clearDraft", Id, CurrentUserId); }
                 catch (JSDisconnectedException ex) { Logger.LogWarning(ex, "交卷后清除浏览器草稿失败，连接已断开"); }
             }

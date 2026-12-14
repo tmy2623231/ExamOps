@@ -58,6 +58,7 @@
                         <div><dt>及格分</dt><dd>@(_detail.PassScore?.ToString("0.##") ?? "未设置")</dd></div>
                         <div><dt>成绩策略</dt><dd>@ExamLabels.ScorePolicy(_detail.ScorePolicy)</dd></div>
                         <div><dt>成绩公布</dt><dd>@ExamLabels.ResultPolicy(_detail.ResultReleasePolicy)</dd></div>
+                        <div><dt>解析开放策略</dt><dd>@ExamLabels.AnswerReviewPolicy(_detail.AnswerReviewPolicy)</dd></div>
                         <div><dt>结果状态</dt><dd>@ExamLabels.ResultStatus(_detail.ResultStatus)</dd></div>
                         <div><dt>重考审批</dt><dd>@ExamLabels.RetakeApproval(_detail.RetakeApproval)</dd></div>
                         <div><dt>重考冷却</dt><dd>@_detail.RetakeCooldownMinutes 分钟</dd></div>

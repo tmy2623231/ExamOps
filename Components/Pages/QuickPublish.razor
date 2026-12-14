@@ -276,6 +276,14 @@ else
                                 <option value="Manual">管理员手动公布</option>
                             </select>
                         </div>
+                        <div class="field">
+                            <label for="qp-review">解析开放策略</label>
+                            <select id="qp-review" class="select" @bind="_answerReviewPolicy">
+                                <option value="Disabled">成绩公布后不开放解析</option>
+                                <option value="WrongOnlyAfterRelease">公布后仅看错题与解析</option>
+                                <option value="FullAfterRelease">公布后可查看全部解析</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div class="qp-assign-box">
@@ -315,6 +323,7 @@ else
                         <div><dt>开放时间窗</dt><dd>@FormatLocalText(_availableFromText) 至 @FormatLocalText(_availableToText)</dd></div>
                         <div><dt>时长与次数</dt><dd>@_durationMinutes 分钟 · 允许 @_attemptLimit 次</dd></div>
                         <div><dt>成绩公布 / 下发</dt><dd>@ExamLabels.ResultPolicy(_resultReleasePolicy) · @(_assignWholeDepartment ? (_includeDescendants ? "立即下发部门及子部门" : "立即下发本部门") : "暂不自动下发")</dd></div>
+                        <div><dt>解析开放策略</dt><dd>@ExamLabels.AnswerReviewPolicy(_answerReviewPolicy)</dd></div>
                     </dl>
                 </section>
             }
@@ -443,6 +452,7 @@ else
     private int _attemptLimit = 1;
     private decimal? _passScore;
     private string _resultReleasePolicy = "AfterClose";
+    private string _answerReviewPolicy = "WrongOnlyAfterRelease";
     private bool _assignWholeDepartment = true;
     private bool _includeDescendants = true;
 
@@ -499,7 +509,9 @@ else
                     _attemptLimit = src.AttemptLimit;
                     _passScore = src.PassScore;
                     _resultReleasePolicy = src.ResultReleasePolicy;
-                    _reuseNotice = $"已从往期考试“{src.Title}”载入时长、及格分、次数与公布策略，请核对题库与新时间窗。";
+                    _answerReviewPolicy = string.IsNullOrWhiteSpace(src.AnswerReviewPolicy)
+                        ? "WrongOnlyAfterRelease" : src.AnswerReviewPolicy;
+                    _reuseNotice = $"已从往期考试“{src.Title}”载入时长、及格分、次数、公布与解析开放策略，请核对题库与新时间窗。";
                 }
             }
         }
@@ -674,7 +686,7 @@ else
                 _includeMultiple, _multipleCount, _multipleScore,
                 _includeTrueFalse, _trueFalseCount, _trueFalseScore,
                 from, to, _durationMinutes, _attemptLimit, _passScore, _resultReleasePolicy,
-                _assignWholeDepartment, _includeDescendants);
+                _assignWholeDepartment, _includeDescendants, AnswerReviewPolicy: _answerReviewPolicy);
             var result = await QuickPublishSvc.PreviewDryRunAsync(request);
             if (!result.IsSuccess || result.Value is null) { _previewError = result.Error ?? "试考预览失败。"; return; }
             _dryRunPreview = result.Value;
@@ -704,7 +716,7 @@ else
                 _includeMultiple, _multipleCount, _multipleScore,
                 _includeTrueFalse, _trueFalseCount, _trueFalseScore,
                 from, to, _durationMinutes, _attemptLimit, _passScore, _resultReleasePolicy,
-                _assignWholeDepartment, _includeDescendants, _publishIdempotencyKey));
+                _assignWholeDepartment, _includeDescendants, _publishIdempotencyKey, _answerReviewPolicy));
 
             if (!result.IsSuccess || result.Value is null)
             {

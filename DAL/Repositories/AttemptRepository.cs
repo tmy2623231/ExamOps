@@ -32,7 +32,7 @@ public sealed class AttemptRepository(IClock clock)
     public Task<ExamAssignment?> GetAssignmentTrackedAsync(ExamDbContext db, long assignmentId)
         => db.ExamAssignments.FirstOrDefaultAsync(x => x.Id == assignmentId);
 
-    public async Task<PagedResult<MyExamRow>> GetMyPagedAsync(ExamDbContext db, long userId, int pageIndex, int pageSize)
+    public async Task<PagedResult<MyExamRow>> GetMyPagedAsync(ExamDbContext db, long userId, int pageIndex, int pageSize, long? priorityTaskId = null)
     {
         var utcNow = clock.UtcNow;
         var now = TimeFormat.ToLocal(utcNow);
@@ -60,8 +60,10 @@ public sealed class AttemptRepository(IClock clock)
         if (total == 0)
             return new PagedResult<MyExamRow>([], 0, pageIndex, pageSize);
 
+        // 扫码/催考直达链接的任务无条件置顶，保证即便有大量历史考试也位于第 1 页第 1 位。
         var page = await baseQuery
-            .OrderByDescending(x => x.AvailableFrom)
+            .OrderByDescending(x => priorityTaskId.HasValue && x.TaskId == priorityTaskId.Value)
+            .ThenByDescending(x => x.AvailableFrom)
             .ThenByDescending(x => x.Id)
             .Skip((pageIndex - 1) * pageSize)
             .Take(pageSize)
@@ -141,6 +143,19 @@ public sealed class AttemptRepository(IClock clock)
             .Select(x => new AttemptOptionSource(x.QuestionVersionId, x.Label, x.Content)).ToListAsync();
     }
 
+    /// <summary>只读回顾用作答记录；严格不跟踪，避免在防泄密门控之外产生任何写回。</summary>
+    public async Task<List<AttemptAnswer>> GetAnswersNoTrackingAsync(ExamDbContext db, long attemptId)
+        => await db.AttemptAnswers.AsNoTracking().Where(x => x.AttemptId == attemptId).ToListAsync();
+
+    /// <summary>只读回顾用标准答案与解析；仅在服务端门控通过后由 BLL 调用。</summary>
+    public async Task<List<QuestionReviewSource>> GetQuestionReviewSourcesAsync(ExamDbContext db, IReadOnlyList<long> versionIds)
+    {
+        var ids = versionIds.Distinct().ToArray();
+        return await db.QuestionVersions.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .OrderBy(x => x.Id)
+            .Select(x => new QuestionReviewSource(x.Id, x.AnswerJson, x.Analysis)).ToListAsync();
+    }
+
     public Task<AttemptAnswer?> GetAnswerTrackedAsync(ExamDbContext db, long attemptId, long questionVersionId)
         => db.AttemptAnswers.FirstOrDefaultAsync(x => x.AttemptId == attemptId && x.QuestionVersionId == questionVersionId);
 
@@ -171,6 +186,7 @@ public sealed class AttemptRepository(IClock clock)
 
 public sealed record PaperPoolQuestion(long PaperQuestionId, long SectionId, long QuestionVersionId, long QuestionId, decimal Score, bool IsPool);
 public sealed record AttemptQuestionSource(long QuestionVersionId, string Type, string Stem, string CorrectJson);
+public sealed record QuestionReviewSource(long QuestionVersionId, string AnswerJson, string? Analysis);
 public sealed record AttemptOptionSource(long QuestionVersionId, string Label, string Content);
 
 public sealed record AttemptScopeInfo(long TaskId, long AssignmentId);

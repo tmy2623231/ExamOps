@@ -75,9 +75,9 @@
 
 <Modal IsOpen="_retakeOpen" Title="追加重考次数" OnClose="CloseRetake">
     <ChildContent>
-        <p class="exam-confirm-copy">为 @_pending?.DisplayName 的“@_pending?.TaskTitle”安排追加考试次数。授权立即生效。</p>
+        <p class="exam-confirm-copy">为 @_pending?.DisplayName 的“@_pending?.TaskTitle”安排追加考试次数。授权立即生效；已过期安排设置未来新截止时间后即可重开，已关闭/已撤回安排自动跳过。</p>
         <div class="field"><label for="retake-count">追加次数</label><input id="retake-count" class="input" type="number" min="1" max="100" step="1" value="@_extraAttempts" @onchange="ChangeExtraAttempts" required /></div>
-        <div class="field"><label for="retake-expiry">授权有效期（可选）</label><input id="retake-expiry" class="input" type="datetime-local" value="@_expiresAt" @onchange="ChangeExpiry" /><span class="field-hint">留空表示长期有效；到期后不再增加可考试次数。</span></div>
+        <div class="field"><label for="retake-expiry">授权有效期（重开已过期安排时必填）</label><input id="retake-expiry" class="input" type="datetime-local" value="@_expiresAt" @onchange="ChangeExpiry" /><span class="field-hint">留空表示长期有效；重开已过期安排时须选择晚于当前时间的截止时间。</span></div>
         <div class="field"><label for="retake-reason">授权原因</label><textarea id="retake-reason" class="textarea" rows="3" @bind="_reason" @bind:after="ResetMutationMetadata" minlength="10" maxlength="1000" required></textarea><span class="field-hint">请填写至少 10 个字符，便于审计与复核。</span></div>
         <div class="quick-reason-chips"><span class="field-hint">快捷理由（一键填入规范原因）：</span>@foreach (var reason in QuickReasons) { <button type="button" class="btn btn-ghost btn-sm" @onclick="() => ApplyReason(reason)">@reason</button> }</div>
         @if (!string.IsNullOrWhiteSpace(_error)) { <Alert Kind="danger" Message="@_error" /> }
@@ -87,15 +87,19 @@
 
 <Modal IsOpen="_batchOpen" Title="批量发放补考" Wide="true" OnClose="CloseBatch">
     <ChildContent>
-        <p class="exam-confirm-copy">按任务批量筛选符合条件的考生，在同一事务内追加考试次数、重新开放作答并写入审计。终态安排会被自动跳过。</p>
+        <p class="exam-confirm-copy">按任务批量筛选符合条件的考生，在同一事务内追加考试次数、重新开放作答并写入审计。已过期安排设置未来新截止时间后即可重开，已关闭/已撤回安排自动跳过。</p>
         <div class="form-grid">
             <div class="field"><label for="batch-task">考试任务</label><select id="batch-task" class="select" @bind="_batchTaskId" @bind:after="ResetBatchPreview"><option value="0">请选择任务</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title (@task.Code)</option> }</select></div>
             <div class="field"><label for="batch-mode">补考范围</label><select id="batch-mode" class="select" @bind="_batchMode" @bind:after="ResetBatchPreview"><option value="ExpiredOrFailed">未参考已过期 + 已交卷未及格</option><option value="ExpiredOnly">未参考已过期</option><option value="FailedOnly">已交卷未及格</option></select></div>
             <div class="field"><label for="batch-attempts">追加次数（1–5）</label><input id="batch-attempts" class="input" type="number" min="1" max="5" step="1" @bind="_batchExtraAttempts" /></div>
-            <div class="field"><label for="batch-to">新截止时间（可选）</label><input id="batch-to" class="input" type="datetime-local" value="@_batchAvailableToText" @onchange="e => _batchAvailableToText = e.Value?.ToString() ?? string.Empty" /><span class="field-hint">留空沿用原安排截止时间；填写后须晚于任务开放时间。</span></div>
+            <div class="field"><label for="batch-to">新截止时间（含过期安排时必填）</label><input id="batch-to" class="input" type="datetime-local" value="@_batchAvailableToText" @onchange="e => _batchAvailableToText = e.Value?.ToString() ?? string.Empty" /><span class="field-hint">重开已过期安排时必须填写晚于当前时间的新截止时间；仅对未过期安排发放时可留空。</span></div>
             <div class="field field-full"><label for="batch-reason">审计原因（至少 10 字）</label><textarea id="batch-reason" class="textarea" rows="2" @bind="_batchReason" minlength="10" maxlength="1000"></textarea></div>
         </div>
         <div class="quick-reason-chips"><span class="field-hint">一键填充规范理由：</span>@foreach (var reason in QuickReasons) { <button type="button" class="btn btn-ghost btn-sm" @onclick="() => ApplyBatchReason(reason)">@reason</button> }</div>
+        @if (_batchPreview is not null && _batchMode is BatchRetakeModes.ExpiredOnly or BatchRetakeModes.ExpiredOrFailed && string.IsNullOrWhiteSpace(_batchAvailableToText))
+        {
+            <Alert Kind="warning" Message="当前候选包含已过期安排，请填写晚于当前时间的新截止时间后再确认发放；服务端也会对此进行拦截。" />
+        }
         @if (!string.IsNullOrWhiteSpace(_batchError)) { <Alert Kind="danger" Message="@_batchError" /> }
         <div class="exam-actions"><button type="button" class="btn btn-secondary btn-sm" disabled="@(_batchBusy || _batchTaskId <= 0)" @onclick="PreviewBatchAsync">生成预览</button></div>
         @if (_batchPreview is { } preview)
@@ -108,7 +112,7 @@
             @if (preview.SkipReasons.Count > 0) { <p class="field-hint">跳过原因：@string.Join("；", preview.SkipReasons)</p> }
         }
     </ChildContent>
-    <FooterContent><button type="button" class="btn btn-secondary" disabled="@_batchBusy" @onclick="CloseBatch">取消</button><button type="button" class="btn btn-primary" disabled="@(_batchBusy || _batchPreview is null || _batchPreview.EligibleCount == 0)" @onclick="GrantBatchAsync">确认批量发放</button></FooterContent>
+    <FooterContent><button type="button" class="btn btn-secondary" disabled="@_batchBusy" @onclick="CloseBatch">取消</button><button type="button" class="btn btn-primary" disabled="@(_batchBusy || _batchPreview is null || _batchPreview.EligibleCount == 0 || BatchNeedsFutureDeadline)" @onclick="GrantBatchAsync">确认批量发放</button></FooterContent>
 </Modal>
 
 @code {
@@ -204,7 +208,8 @@
     private Task FiltersChangedAsync() { _pageIndex = 1; return LoadAsync(); }
     private Task ChangePageAsync(int page) { _pageIndex = page; return LoadAsync(); }
     private async Task ClearAsync() { _searchCancellation?.Cancel(); _keyword = ""; _taskFilter = ""; _status = ""; _pageIndex = 1; _message = null; await LoadAsync(); }
-    private static bool CanGrant(string status) => status is not ("Revoked" or "Expired" or "Closed");
+    // 已过期安排可设置未来新截止时间后重开；已撤回 / 已关闭仍为不可变终态。
+    private static bool CanGrant(string status) => status is not ("Revoked" or "Closed");
 
     private void OpenRevoke(ExamAssignmentRow row)
     {
@@ -231,6 +236,23 @@
     private void CloseBatch() { if (!_batchBusy) _batchOpen = false; }
     private void ResetBatchPreview() { _batchPreview = null; _batchError = null; }
     private void ApplyBatchReason(string reason) { _batchReason = reason; }
+    private bool BatchNeedsFutureDeadline => _batchPreview is not null
+        && _batchMode is BatchRetakeModes.ExpiredOnly or BatchRetakeModes.ExpiredOrFailed
+        && string.IsNullOrWhiteSpace(_batchAvailableToText);
+
+    private static bool TryParseLocalInput(string? text, out DateTime value)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var styles = System.Globalization.DateTimeStyles.None;
+        if (DateTime.TryParseExact(text, ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm"],
+                culture, styles, out value) || DateTime.TryParse(text, culture, styles, out value))
+        {
+            value = DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
+            return true;
+        }
+        value = default;
+        return false;
+    }
 
     private async Task PreviewBatchAsync()
     {
@@ -254,9 +276,9 @@
         DateTime? availableTo = null;
         if (!string.IsNullOrWhiteSpace(_batchAvailableToText))
         {
-            if (!DateTime.TryParseExact(_batchAvailableToText, "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var local))
+            if (!TryParseLocalInput(_batchAvailableToText, out var local))
             { _batchError = "请填写有效的新截止时间。"; return; }
-            availableTo = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+            availableTo = local;
         }
         _batchBusy = true; _batchError = null;
         try
@@ -299,7 +321,7 @@
         DateTime? expires = null;
         if (!string.IsNullOrWhiteSpace(_expiresAt))
         {
-            if (!DateTime.TryParseExact(_expiresAt, "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var local)) { _error = "请填写有效的授权有效期。"; return; }
+            if (!TryParseLocalInput(_expiresAt, out var local)) { _error = "请填写有效的授权有效期。"; return; }
             expires = TimeFormat.FromLocalToUtc(local);
         }
         _busy = true; _error = null;

@@ -50,14 +50,21 @@ public sealed class AuthService(
     }
 
     public async Task<Result> ChangePasswordAsync(long userId, string currentPassword, string newPassword)
+        => await ChangePasswordAndLoadUserAsync(userId, currentPassword, newPassword);
+
+    /// <summary>
+    /// 改密并返回更新后的认证主体，供 SSR 端点立即用新 RowVersion / MustChangePassword=false 续签 Cookie，
+    /// 从而实现零二次登录、零 NavigationException 的改密后直达。
+    /// </summary>
+    public async Task<Result<AuthenticatedUser>> ChangePasswordAndLoadUserAsync(long userId, string currentPassword, string newPassword)
     {
-        if (newPassword.Length is < 8 or > 128) return Result.Fail("新密码需为 8–128 个字符", "INVALID_PASSWORD");
+        if (newPassword.Length is < 8 or > 128) return Result<AuthenticatedUser>.Fail("新密码需为 8–128 个字符", "INVALID_PASSWORD");
         var user = await users.GetTrackedAsync(uow.Db, userId);
-        if (user is null) return Result.Fail("用户不存在", "NOT_FOUND");
+        if (user is null) return Result<AuthenticatedUser>.Fail("用户不存在", "NOT_FOUND");
         if (!passwordHasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword))
-            return Result.Fail("当前密码不正确", "INVALID_CURRENT_PASSWORD");
+            return Result<AuthenticatedUser>.Fail("当前密码不正确", "INVALID_CURRENT_PASSWORD");
         if (passwordHasher.VerifyHashedPassword(user, user.PasswordHash, newPassword))
-            return Result.Fail("新密码不能与当前密码相同", "PASSWORD_UNCHANGED");
+            return Result<AuthenticatedUser>.Fail("新密码不能与当前密码相同", "PASSWORD_UNCHANGED");
         user.PasswordHash = passwordHasher.HashPassword(user, newPassword);
         user.MustChangePassword = false;
         user.UpdatedAt = clock.UtcNow;
@@ -65,7 +72,7 @@ public sealed class AuthService(
         await audit.WriteAsync(uow.Db, clock, currentUser.GetAuditContext(), "account.password_change", "AppUser", userId,
             after: new { Changed = true });
         await uow.SaveChangesAsync();
-        return Result.Ok();
+        return Result<AuthenticatedUser>.Ok(new AuthenticatedUser(user.Id, user.Username, user.DisplayName, user.RowVersion, user.MustChangePassword));
     }
 
     public async Task LogoutAsync()

@@ -414,6 +414,7 @@ CREATE TABLE IF NOT EXISTS exam_task (
     retake_deadline_at timestamptz NULL,
     pass_score numeric(6,2) NULL,
     result_release_policy text NOT NULL DEFAULT 'AfterClose',
+    answer_review_policy text NOT NULL DEFAULT 'WrongOnlyAfterRelease',
     result_status text NOT NULL DEFAULT 'Unpublished',
     result_published_at timestamptz NULL,
     late_score_policy text NOT NULL DEFAULT 'Score',
@@ -432,6 +433,7 @@ CREATE TABLE IF NOT EXISTS exam_task (
     CONSTRAINT ck_exam_task_score_policy CHECK (score_policy IN ('Latest','Highest','First','Average')),
     CONSTRAINT ck_exam_task_approval CHECK (retake_approval IN ('None','Manager')),
     CONSTRAINT ck_exam_task_release CHECK (result_release_policy IN ('Immediate','AfterClose','Manual')),
+    CONSTRAINT ck_exam_task_answer_review CHECK (answer_review_policy IN ('Disabled','WrongOnlyAfterRelease','FullAfterRelease')),
     CONSTRAINT ck_exam_task_pass_score CHECK (pass_score IS NULL OR (pass_score >= 0 AND pass_score <= 9999.99)),
     CONSTRAINT ck_exam_task_result_status CHECK (result_status IN ('Unpublished','Published','Withdrawn')),
     CONSTRAINT ck_exam_task_late_policy CHECK (late_score_policy IN ('Score','Zero')),
@@ -1012,6 +1014,7 @@ ALTER TABLE exam_task ADD COLUMN IF NOT EXISTS exam_date date NULL;
 ALTER TABLE exam_task ADD COLUMN IF NOT EXISTS result_status text NOT NULL DEFAULT 'Unpublished';
 ALTER TABLE exam_task ADD COLUMN IF NOT EXISTS result_published_at timestamptz NULL;
 ALTER TABLE exam_task ADD COLUMN IF NOT EXISTS late_score_policy text NOT NULL DEFAULT 'Score';
+ALTER TABLE exam_task ADD COLUMN IF NOT EXISTS answer_review_policy text NOT NULL DEFAULT 'WrongOnlyAfterRelease';
 ALTER TABLE exam_task ADD COLUMN IF NOT EXISTS archived_at timestamptz NULL;
 ALTER TABLE exam_task ADD COLUMN IF NOT EXISTS retake_deadline_at timestamptz NULL;
 ALTER TABLE exam_task ALTER COLUMN paper_version_id DROP NOT NULL;
@@ -1297,6 +1300,9 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'exam_task'::regclass AND conname = 'ck_exam_task_late_policy') THEN
         ALTER TABLE exam_task ADD CONSTRAINT ck_exam_task_late_policy CHECK (late_score_policy IN ('Score','Zero'));
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'exam_task'::regclass AND conname = 'ck_exam_task_answer_review') THEN
+        ALTER TABLE exam_task ADD CONSTRAINT ck_exam_task_answer_review CHECK (answer_review_policy IN ('Disabled','WrongOnlyAfterRelease','FullAfterRelease'));
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'exam_task'::regclass AND conname = 'ck_exam_task_published_ref') THEN
         ALTER TABLE exam_task ADD CONSTRAINT ck_exam_task_published_ref CHECK (status = 'Draft' OR paper_version_id IS NOT NULL);
     END IF;
@@ -1537,12 +1543,12 @@ BEGIN
         ALTER TABLE schema_meta ALTER COLUMN app_compat_max SET NOT NULL;
         ALTER TABLE schema_meta ALTER COLUMN released_at SET NOT NULL;
     ELSIF v_legacy THEN
-        UPDATE schema_meta SET schema_version = '1.1.0', app_compat_min = '1.0.0',
-            app_compat_max = '1.1.0', checksum = NULL, released_at = DATE '2026-11-26'
+        UPDATE schema_meta SET schema_version = '1.2.0', app_compat_min = '1.0.0',
+            app_compat_max = '1.2.0', checksum = NULL, released_at = DATE '2026-12-14'
         WHERE id = 1;
     ELSE
         INSERT INTO schema_meta(id, schema_version, app_compat_min, app_compat_max, checksum, released_at)
-        VALUES (1, '1.1.0', '1.0.0', '1.1.0', NULL, DATE '2026-11-26')
+        VALUES (1, '1.2.0', '1.0.0', '1.2.0', NULL, DATE '2026-12-14')
         ON CONFLICT (id) DO UPDATE SET schema_version = EXCLUDED.schema_version,
             app_compat_min = EXCLUDED.app_compat_min, app_compat_max = EXCLUDED.app_compat_max,
             checksum = EXCLUDED.checksum, released_at = EXCLUDED.released_at;
@@ -2182,12 +2188,12 @@ BEGIN
         IF ROW(NEW.department_id, NEW.code, NEW.exam_date, NEW.paper_version_id, NEW.available_from, NEW.available_to,
                NEW.duration_minutes, NEW.attempt_limit, NEW.score_policy, NEW.retake_approval,
                NEW.retake_cooldown_minutes, NEW.retake_deadline_at, NEW.pass_score, NEW.result_release_policy,
-               NEW.late_score_policy)
+               NEW.late_score_policy, NEW.answer_review_policy)
            IS DISTINCT FROM
            ROW(OLD.department_id, OLD.code, OLD.exam_date, OLD.paper_version_id, OLD.available_from, OLD.available_to,
                OLD.duration_minutes, OLD.attempt_limit, OLD.score_policy, OLD.retake_approval,
                OLD.retake_cooldown_minutes, OLD.retake_deadline_at, OLD.pass_score, OLD.result_release_policy,
-               OLD.late_score_policy) THEN
+               OLD.late_score_policy, OLD.answer_review_policy) THEN
             RAISE EXCEPTION 'published task schedule and rules are immutable' USING ERRCODE = '23514';
         END IF;
     END IF;
@@ -2223,7 +2229,13 @@ DECLARE
     v_old record;
 BEGIN
     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'exam assignments cannot be physically deleted' USING ERRCODE = '23514'; END IF;
-    IF TG_OP = 'UPDATE' AND OLD.status IN ('Closed','Expired','Revoked') THEN
+    IF TG_OP = 'UPDATE' AND OLD.status IN ('Closed','Revoked') THEN
+        RAISE EXCEPTION 'terminal exam assignments are immutable' USING ERRCODE = '23514';
+    END IF;
+    -- Expired 仅在已登记补考授权（retake_grant）时允许解锁重开为 Available；否则仍是不可变终态。
+    IF TG_OP = 'UPDATE' AND OLD.status = 'Expired' AND NOT (
+        NEW.status = 'Available' AND EXISTS (SELECT 1 FROM retake_grant WHERE assignment_id = OLD.id)
+    ) THEN
         RAISE EXCEPTION 'terminal exam assignments are immutable' USING ERRCODE = '23514';
     END IF;
     IF TG_OP = 'INSERT' AND NEW.status <> 'Pending' THEN
@@ -2237,6 +2249,7 @@ BEGIN
         OR (OLD.status = 'InProgress' AND NEW.status IN ('Closed','Expired') AND NOT EXISTS (SELECT 1 FROM exam_attempt WHERE assignment_id = OLD.id AND status = 'InProgress'))
         OR (OLD.status = 'Submitted' AND NEW.status IN ('Graded','Available','Closed','Expired','Revoked'))
         OR (OLD.status = 'Graded' AND NEW.status IN ('Available','Closed','Expired','Revoked'))
+        OR (OLD.status = 'Expired' AND NEW.status = 'Available' AND EXISTS (SELECT 1 FROM retake_grant WHERE assignment_id = OLD.id))
     ) THEN
         RAISE EXCEPTION 'invalid exam assignment state transition' USING ERRCODE = '23514';
     END IF;

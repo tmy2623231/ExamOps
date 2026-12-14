@@ -230,7 +230,16 @@ public sealed class AssignmentService(
         if (!await CanAccessAssignmentAsync(assignmentId, Permissions.ExamAssignmentGrantRetake)) return Result.Fail("安排不存在", "NOT_FOUND");
         var currentAssignment = await assignments.GetNoTrackingAsync(uow.Db, assignmentId);
         if (currentAssignment is null) return Result.Fail("安排不存在", "NOT_FOUND");
-        if (currentAssignment.Status is "Revoked" or "Expired" or "Closed") return Result.Fail("终态安排不能追加次数", "INVALID_STATE_TRANSITION");
+        if (currentAssignment.Status is AssignmentStatus.Revoked or AssignmentStatus.Closed)
+            return Result.Fail("终态安排不能追加次数", "INVALID_STATE_TRANSITION");
+        var retakeTask = await tasks.GetNoTrackingAsync(uow.Db, currentAssignment.TaskId);
+        if (retakeTask is null) return Result.Fail("考试任务不存在", "NOT_FOUND");
+        if (retakeTask.Status != ExamTaskStatus.Published) return Result.Fail("只能对已发布任务追加补考", "EXAM_TASK_NOT_PUBLISHED");
+        var nowLocal = TimeFormat.ToLocal(clock.UtcNow);
+        var needsReopen = currentAssignment.Status is AssignmentStatus.Expired or AssignmentStatus.Submitted or AssignmentStatus.Graded;
+        var needsExtend = currentAssignment.Status == AssignmentStatus.Expired || currentAssignment.AvailableTo <= nowLocal;
+        if (needsExtend && !input.ExpiresAt.HasValue)
+            return Result.Fail("重开已过期安排必须设置晚于当前时间的新截止时间", "VALIDATION_ERROR");
         try
         {
             await uow.ExecuteInTransactionAsync(async db =>
@@ -242,12 +251,29 @@ public sealed class AssignmentService(
                 if (assignment.RowVersion != input.RowVersion) throw new InvalidOperationException("CONCURRENCY_CONFLICT");
                 var grant = new RetakeGrant { AssignmentId = assignmentId, ExtraAttempts = input.ExtraAttempts, Reason = input.Reason.Trim(),
                     GrantedBy = ActorId(), ExpiresAt = input.ExpiresAt, IdempotencyKey = $"retake:{RequiredKey(api)}", CreatedAt = clock.UtcNow };
-                db.RetakeGrants.Add(grant); assignment.RowVersion++;
+                // 必须先落 retake_grant：数据库守卫要求存在补考授权才允许 Expired -> Available。
+                db.RetakeGrants.Add(grant);
+                await db.SaveChangesAsync();
+                var reopened = false;
+                if (needsReopen)
+                {
+                    assignment.Status = AssignmentStatus.Available;
+                    assignment.RowVersion++;
+                    reopened = true;
+                }
+                if (needsExtend && input.ExpiresAt.HasValue)
+                {
+                    var next = DateTime.SpecifyKind(TimeFormat.ToLocal(input.ExpiresAt.Value), DateTimeKind.Unspecified);
+                    if (next <= nowLocal) throw new InvalidOperationException("EXPIRED_REOPEN_REQUIRES_DEADLINE");
+                    if (next <= assignment.AvailableFrom) next = DateTime.SpecifyKind(assignment.AvailableFrom.AddMinutes(1), DateTimeKind.Unspecified);
+                    if (next > assignment.AvailableTo) assignment.AvailableTo = next;
+                    if (!reopened) assignment.RowVersion++;
+                }
                 await db.SaveChangesAsync();
                 await audit.WriteAsync(db, clock, idempotency.BuildAuditContext(api, new { assignmentId, grantId = grant.Id }), "exam_assignment.grant_retake", "ExamAssignment", assignmentId,
-                    after: new { input.ExtraAttempts, input.ExpiresAt, input.Reason });
+                    after: new { input.ExtraAttempts, input.ExpiresAt, input.Reason, Reopened = reopened, assignment.AvailableTo });
                 await db.SaveChangesAsync();
-                outbox.Add(db, "exam_assignment.retake_granted", "ExamAssignment", assignmentId, new { assignmentId, grantId = grant.Id, input.ExtraAttempts }, $"retake-grant:{grant.Id}", clock.UtcNow);
+                outbox.Add(db, "exam_assignment.retake_granted", "ExamAssignment", assignmentId, new { assignmentId, grantId = grant.Id, input.ExtraAttempts, reopened }, $"retake-grant:{grant.Id}", clock.UtcNow);
                 await db.SaveChangesAsync();
             });
             return Result.Ok();
@@ -280,8 +306,11 @@ public sealed class AssignmentService(
             .OrderByDescending(x => x.Count()).ThenBy(x => x.Key, StringComparer.Ordinal)
             .Select(x => x.Count() > 1 ? $"{x.Key} ×{x.Count()}" : x.Key).Take(8).ToArray();
         var sampleUsers = eligible.Take(8).Select(x => $"{x.DisplayName}（{x.DepartmentName}）").ToArray();
+        var expiredHint = candidates.Any(x => x.Status == AssignmentStatus.Expired || x.AvailableTo < nowLocal)
+            ? "含已过期安排：确认发放时请填写晚于当前时间的新截止时间" : null;
+        var finalSkipReasons = expiredHint is null ? skipReasons : new[] { expiredHint }.Concat(skipReasons.Take(7)).ToArray();
         return Result<BatchRetakePreview>.Ok(new BatchRetakePreview(task.Id, task.Title, input.Mode,
-            eligible.Length, candidates.Count - eligible.Length, sampleUsers, skipReasons));
+            eligible.Length, candidates.Count - eligible.Length, sampleUsers, finalSkipReasons));
     }
 
     public async Task<Result<BatchRetakeResult>> BatchGrantRetakeAsync(GrantBatchRetakeInput input, CancellationToken ct = default)
@@ -306,6 +335,16 @@ public sealed class AssignmentService(
         var nowLocal = TimeFormat.ToLocal(clock.UtcNow);
         var nowUtc = clock.UtcNow;
         var eligible = candidates.Where(x => EvaluateBatchRetake(x, input.Mode, task, nowLocal).Eligible).ToArray();
+        // 含已过期安排（或原截止时间已过）时，必须由调用方给出晚于当前时间的新截止时间，否则考生仍无法开考。
+        var hasExpiredCandidate = eligible.Any(x => x.Status == AssignmentStatus.Expired || x.AvailableTo <= nowLocal);
+        if (hasExpiredCandidate)
+        {
+            if (!input.AvailableTo.HasValue)
+                return Result<BatchRetakeResult>.Fail("批量重开已过期安排时必须设置晚于当前时间的新截止时间", "VALIDATION_ERROR");
+            var newLocal = DateTime.SpecifyKind(TimeFormat.ToLocal(input.AvailableTo.Value), DateTimeKind.Unspecified);
+            if (newLocal <= nowLocal)
+                return Result<BatchRetakeResult>.Fail("批量重开已过期安排时必须设置晚于当前时间的新截止时间", "VALIDATION_ERROR");
+        }
         var granted = 0;
         var skipped = candidates.Count - eligible.Length;
         if (eligible.Length > 0)
@@ -313,10 +352,11 @@ public sealed class AssignmentService(
             await uow.ExecuteInTransactionAsync(async db =>
             {
                 var tracked = await assignments.GetTrackedByIdsAsync(db, eligible.Select(x => x.AssignmentId).ToArray(), ct);
+                var reopenable = new List<ExamAssignment>();
                 foreach (var assignment in tracked.OrderBy(x => x.Id))
                 {
-                    // 事务内复核：避免并发下出现进行中作答或状态漂移。终态安排保持不可变（数据库守卫约束）。
-                    if (assignment.Status is AssignmentStatus.Revoked or AssignmentStatus.Expired or AssignmentStatus.Closed
+                    // 事务内复核：避免并发下出现进行中作答或状态漂移。Revoked/Closed 保持不可变；Expired 允许凭补考授权重开。
+                    if (assignment.Status is AssignmentStatus.Revoked or AssignmentStatus.Closed
                         || await db.ExamAttempts.AnyAsync(x => x.AssignmentId == assignment.Id && x.Status == AttemptStatus.InProgress && x.VoidedAt == null, ct))
                     { skipped++; continue; }
                     db.RetakeGrants.Add(new RetakeGrant
@@ -325,15 +365,22 @@ public sealed class AssignmentService(
                         GrantedBy = ActorId(), ExpiresAt = null,
                         IdempotencyKey = $"batch-retake:{Guid.NewGuid():N}:{assignment.Id}", CreatedAt = nowUtc
                     });
-                    if (assignment.Status is AssignmentStatus.Submitted or AssignmentStatus.Graded)
+                    reopenable.Add(assignment);
+                    granted++;
+                }
+                // 必须先把 retake_grant 落库，数据库守卫的 EXISTS 子查询才能看到授权并放行 Expired -> Available。
+                await db.SaveChangesAsync();
+                foreach (var assignment in reopenable)
+                {
+                    if (assignment.Status is AssignmentStatus.Expired or AssignmentStatus.Submitted or AssignmentStatus.Graded)
                         assignment.Status = AssignmentStatus.Available;
                     if (input.AvailableTo.HasValue)
                     {
-                        var next = DateTime.SpecifyKind(input.AvailableTo.Value, DateTimeKind.Unspecified);
-                        if (next > assignment.AvailableFrom) assignment.AvailableTo = next;
+                        var next = DateTime.SpecifyKind(TimeFormat.ToLocal(input.AvailableTo.Value), DateTimeKind.Unspecified);
+                        if (next <= assignment.AvailableFrom) next = DateTime.SpecifyKind(assignment.AvailableFrom.AddMinutes(1), DateTimeKind.Unspecified);
+                        if (next > assignment.AvailableTo) assignment.AvailableTo = next;
                     }
                     assignment.RowVersion++;
-                    granted++;
                     outbox.Add(db, "exam_assignment.retake_granted", "ExamAssignment", assignment.Id,
                         new { assignmentId = assignment.Id, taskId = task.Id, extraAttempts = input.ExtraAttempts, batch = true },
                         $"batch-retake-grant:{assignment.Id}:{Guid.NewGuid():N}", nowUtc);
@@ -350,7 +397,7 @@ public sealed class AssignmentService(
     private static (bool Eligible, string? Reason) EvaluateBatchRetake(
         BatchRetakeCandidate c, string mode, ExamTask task, DateTime nowLocal)
     {
-        if (c.Status is AssignmentStatus.Revoked or AssignmentStatus.Expired or AssignmentStatus.Closed)
+        if (c.Status is AssignmentStatus.Revoked or AssignmentStatus.Closed)
             return (false, "安排已结束或撤回，需重新下发");
         if (c.HasInProgressAttempt)
             return (false, "存在进行中作答");
@@ -358,7 +405,9 @@ public sealed class AssignmentService(
         var passed = task.PassScore.HasValue
             ? (c.LatestScore ?? 0m) >= task.PassScore.Value
             : c.LatestMaxScore is > 0 && (c.LatestScore ?? 0m) >= c.LatestMaxScore.Value;
-        var expired = !hasSubmitted && c.AvailableTo < nowLocal && c.Status is AssignmentStatus.Pending or AssignmentStatus.Available;
+        // 已过期的安排与窗口已过但未作答的安排都进入补考候选（ExpiredOnly / ExpiredOrFailed）。
+        var expired = c.Status == AssignmentStatus.Expired
+            || (!hasSubmitted && c.AvailableTo < nowLocal && c.Status is AssignmentStatus.Pending or AssignmentStatus.Available);
         var failed = hasSubmitted && !passed && c.Status is AssignmentStatus.Submitted or AssignmentStatus.Graded;
         var eligible = mode switch
         {
@@ -574,6 +623,8 @@ public sealed class AssignmentService(
     {
         "NOT_FOUND" => "资源不存在", "CONCURRENCY_CONFLICT" => "数据已被其他操作修改，请刷新后重试",
         "EXAM_TASK_NOT_PUBLISHED" => "只能操作已发布任务", "NO_TARGETS" => "没有匹配的下发对象",
-        "BATCH_NOT_RETRYABLE" => "当前批次不能重试", _ => "操作失败，请刷新后重试"
+        "BATCH_NOT_RETRYABLE" => "当前批次不能重试",
+        "EXPIRED_REOPEN_REQUIRES_DEADLINE" => "重开已过期安排必须设置晚于当前时间的新截止时间",
+        _ => "操作失败，请刷新后重试"
     };
 }

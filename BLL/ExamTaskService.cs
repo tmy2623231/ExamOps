@@ -80,7 +80,10 @@ public sealed class ExamTaskService(
                     DurationMinutes = input.DurationMinutes, AttemptLimit = input.AttemptLimit,
                     ScorePolicy = input.ScorePolicy, RetakeApproval = input.RetakeApproval,
                     RetakeCooldownMinutes = input.RetakeCooldownMinutes, PassScore = input.PassScore,
-                    ResultReleasePolicy = input.ResultReleasePolicy, ResultStatus = "Unpublished",
+                    ResultReleasePolicy = input.ResultReleasePolicy,
+                    AnswerReviewPolicy = AnswerReviewPolicy.IsValid(input.AnswerReviewPolicy)
+                        ? input.AnswerReviewPolicy : AnswerReviewPolicy.Default,
+                    ResultStatus = "Unpublished",
                     LateScorePolicy = input.LateScorePolicy, CreatedBy = ActorId(), CreatedAt = now, RowVersion = 1
                 };
                 db.ExamTasks.Add(task);
@@ -127,6 +130,8 @@ public sealed class ExamTaskService(
                 task.ScorePolicy = input.ScorePolicy; task.RetakeApproval = input.RetakeApproval;
                 task.RetakeCooldownMinutes = input.RetakeCooldownMinutes; task.PassScore = input.PassScore;
                 task.ResultReleasePolicy = input.ResultReleasePolicy; task.LateScorePolicy = input.LateScorePolicy;
+                task.AnswerReviewPolicy = AnswerReviewPolicy.IsValid(input.AnswerReviewPolicy)
+                    ? input.AnswerReviewPolicy : AnswerReviewPolicy.Default;
                 task.UpdatedAt = clock.UtcNow; task.RowVersion++;
                 await db.SaveChangesAsync();
                 await audit.WriteAsync(db, clock, idempotency.BuildAuditContext(api, new { taskId }), "exam_task.update", "ExamTask", taskId, before,

@@ -36,6 +36,61 @@
                 }
             </section>
         }
+        @if (_result.IsPublished)
+        {
+            <section class="card exam-spaced" aria-label="错题与解析">
+                <div class="exam-section-head"><h2>错题与解析</h2><span class="badge badge-info">@ExamLabels.AnswerReviewPolicy(_result.AnswerReviewPolicy)</span></div>
+                @if (_result.AnswerReviewPolicy == "Disabled")
+                {
+                    <p class="exam-inline-note">本场考试已设置成绩公布后不开放答案解析。</p>
+                }
+                else if (_result.ReviewItems is null)
+                {
+                    <p class="exam-inline-note">本次答卷暂不提供题目解析。</p>
+                }
+                else if (_result.AnswerReviewPolicy == "WrongOnlyAfterRelease" && _result.WrongQuestionCount == 0)
+                {
+                    <div class="exam-review-perfect">
+                        <strong>全部答对，暂无错题需要复盘。</strong>
+                        <p class="field-hint">本场共 @_result.TotalQuestionCount 题，成绩公布后仅开放错题解析。</p>
+                    </div>
+                }
+                else
+                {
+                    <p class="field-hint exam-review-summary">共 @_result.TotalQuestionCount 题，其中 @_result.WrongQuestionCount 题需要复盘。@(_result.AnswerReviewPolicy == "WrongOnlyAfterRelease" ? "仅展示错题与解析，答对题目不下发标准答案。" : "以下展示全部题目与解析。")</p>
+                    <div class="exam-review-list">
+                        @foreach (var item in _result.ReviewItems)
+                        {
+                            var chosen = AnswerLabels(item.CandidateAnswerJson, item.QuestionType);
+                            var correct = AnswerLabels(item.CorrectAnswerJson, item.QuestionType);
+                            <article class="exam-review-card @(item.IsCorrect ? "is-correct" : "is-wrong")">
+                                <div class="exam-review-card__head">
+                                    <span class="badge @(item.IsCorrect ? "badge-success" : "badge-danger")">第 @item.SortOrder 题 · @ExamLabels.QuestionType(item.QuestionType)</span>
+                                    <span class="field-hint">@item.Score.ToString("0.##") / @item.MaxScore.ToString("0.##") 分 · @(item.IsCorrect ? "答对" : "答错或未答")</span>
+                                </div>
+                                <h3>@item.Stem</h3>
+                                <ul class="exam-review-options">
+                                    @foreach (var option in item.Options)
+                                    {
+                                        var isCandidate = chosen.Contains(option.Label);
+                                        var isAnswer = correct.Contains(option.Label);
+                                        <li class="@(isCandidate ? "is-candidate" : null) @(isAnswer ? "is-answer" : null)">
+                                            <span class="exam-review-option-label">@option.Label.</span>
+                                            <span>@option.Text</span>
+                                            <span class="exam-review-option-marks">
+                                                @if (isCandidate) { <span class="badge badge-info">我的选择</span> }
+                                                @if (isAnswer) { <span class="badge badge-success">正确答案</span> }
+                                            </span>
+                                        </li>
+                                    }
+                                </ul>
+                                <p class="exam-review-analysis"><strong>题目解析：</strong>@(string.IsNullOrWhiteSpace(item.Analysis) ? "本题暂无解析。" : item.Analysis)</p>
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+        }
         <section class="card exam-spaced">
             <div class="exam-section-head"><h2>成绩信息</h2></div>
             <dl class="exam-facts">
@@ -63,6 +118,23 @@
     private bool _loading = true;
     private string? _error;
     private DateTime _serverNow;
+
+    private static HashSet<string> AnswerLabels(string? json, string type)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return [];
+        try
+        {
+            var parsed = QuestionAnswerJson.Read(json, type);
+            return type switch
+            {
+                "TrueFalse" => [parsed.TrueFalseAnswer ? "A" : "B"],
+                "MultipleChoice" => [.. parsed.Values],
+                "SingleChoice" => string.IsNullOrWhiteSpace(parsed.Value) ? [] : [parsed.Value],
+                _ => []
+            };
+        }
+        catch (Exception) { return []; }
+    }
 
     private string UnavailableMessage
     {

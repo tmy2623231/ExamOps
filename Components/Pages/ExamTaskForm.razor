@@ -34,6 +34,7 @@
             <div class="field"><label for="task-retake-approval">重考审批</label><select id="task-retake-approval" class="select" @bind="_model.RetakeApproval"><option value="None">无需审批</option><option value="Manager">管理员批准</option></select></div>
             <div class="field"><label for="task-cooldown">重考冷却（分钟）</label><input id="task-cooldown" class="input" type="number" min="0" step="1" inputmode="numeric" @bind="_model.CooldownText" /></div>
             <div class="field"><label for="task-result-policy">成绩公布</label><select id="task-result-policy" class="select" @bind="_model.ResultReleasePolicy"><option value="Immediate">交卷后立即公布</option><option value="AfterClose">考试关闭后公布</option><option value="Manual">管理员手动公布</option></select></div>
+            <div class="field"><label for="task-review-policy">解析开放策略</label><select id="task-review-policy" class="select" @bind="_answerReviewPolicy"><option value="Disabled">成绩公布后不开放解析</option><option value="WrongOnlyAfterRelease">公布后仅看错题与解析</option><option value="FullAfterRelease">公布后可查看全部解析</option></select><span class="field-hint">默认仅向考生开放错题与解析，答对题目不会下发标准答案；已发布任务不可修改。</span></div>
             <div class="field"><label for="task-late-policy">超时成绩</label><select id="task-late-policy" class="select" @bind="_model.LateScorePolicy"><option value="Score">正常计分</option><option value="Zero">计 0 分</option></select></div>
         </div>
     </div>
@@ -48,6 +49,7 @@
     [Parameter] public EventCallback<ExamTaskFormModel> Saved { get; set; }
 
     private ExamTaskFormModel _model = new();
+    private string _answerReviewPolicy = "WrongOnlyAfterRelease";
     private IReadOnlyList<DepartmentRow> _departments = [];
     private IReadOnlyList<PaperRow> _papers = [];
     private CancellationTokenSource? _searchCancellation;
@@ -62,6 +64,7 @@
         _loaded = true;
         var localNow = TimeFormat.ToLocal(Clock.UtcNow);
         _model = Detail is null ? NewModel(localNow.AddMinutes(5), localNow.AddHours(2)) : FromDetail(Detail);
+        _answerReviewPolicy = Detail is null ? "WrongOnlyAfterRelease" : Detail.AnswerReviewPolicy;
         try
         {
             var all = await Organization.GetDepartmentsAsync();
@@ -143,12 +146,14 @@
     public CreateExamTaskInput CreateInput() => new(_model.Code.Trim(), _model.Title.Trim(), _model.Description?.Trim(), _model.DepartmentId,
         ParseDate(_model.ExamDate), ParseVersion(_model.PaperVersionId), ParseTime(_model.AvailableFrom), ParseTime(_model.AvailableTo),
         int.Parse(_model.DurationText), int.Parse(_model.AttemptLimitText), _model.ScorePolicy, _model.RetakeApproval,
-        int.Parse(_model.CooldownText), ParseScore(_model.PassScoreText), _model.ResultReleasePolicy, _model.LateScorePolicy);
+        int.Parse(_model.CooldownText), ParseScore(_model.PassScoreText), _model.ResultReleasePolicy, _model.LateScorePolicy,
+        _answerReviewPolicy);
 
     public UpdateExamTaskInput UpdateInput() => new(Detail!.RowVersion, _model.Title.Trim(), _model.Description?.Trim(), ParseDate(_model.ExamDate),
         ParseVersion(_model.PaperVersionId), ParseTime(_model.AvailableFrom), ParseTime(_model.AvailableTo), int.Parse(_model.DurationText),
         int.Parse(_model.AttemptLimitText), _model.ScorePolicy, _model.RetakeApproval, int.Parse(_model.CooldownText),
-        ParseScore(_model.PassScoreText), _model.ResultReleasePolicy, _model.LateScorePolicy);
+        ParseScore(_model.PassScoreText), _model.ResultReleasePolicy, _model.LateScorePolicy,
+        _answerReviewPolicy);
 
     private static ExamTaskFormModel NewModel(DateTime from, DateTime to) => new()
     {

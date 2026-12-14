@@ -5,6 +5,7 @@ using ExamOps.DAL;
 using ExamOps.DAL.Repositories;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
+using ExamOps.Model.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOps.BLL;
@@ -318,7 +319,8 @@ public sealed class QuickPublishService(
                 0,
                 req.PassScore,
                 req.ResultReleasePolicy,
-                "Score"));
+                "Score",
+                AnswerReviewPolicy.IsValid(req.AnswerReviewPolicy) ? req.AnswerReviewPolicy : AnswerReviewPolicy.Default));
             if (!createTask.IsSuccess || createTask.Value is null)
             {
                 outcome = Result<QuickPublishResult>.Fail(createTask.Error ?? "创建考试任务失败", createTask.Code);
@@ -398,7 +400,8 @@ public sealed class QuickPublishService(
             req.IncludeMultiple, req.MultipleCount, req.MultipleScore,
             req.IncludeTrueFalse, req.TrueFalseCount, req.TrueFalseScore,
             req.AvailableFrom, req.AvailableTo, req.DurationMinutes, req.AttemptLimit,
-            req.PassScore, req.ResultReleasePolicy, req.AssignWholeDepartment, req.IncludeDescendants
+            req.PassScore, req.ResultReleasePolicy, req.AssignWholeDepartment, req.IncludeDescendants,
+            req.AnswerReviewPolicy
         });
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
         return new ApiAuditMetadata(req.IdempotencyKey.Trim(), hash, "POST", "/exams/quick-publish");
