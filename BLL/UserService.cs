@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using ExamOps.BLL;
 using ExamOps.DAL;
 using ExamOps.DAL.Repositories;
@@ -195,10 +196,80 @@ public sealed class UserService(
     private static string GenerateStrongPassword()
     {
         const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(10);
+        var bytes = RandomNumberGenerator.GetBytes(10);
         var body = new char[10];
         for (var i = 0; i < 10; i++) body[i] = chars[bytes[i] % chars.Length];
         return "Ex!" + new string(body);
+    }
+
+    /// <summary>
+    /// 生成 14 位强临时密码：使用 RandomNumberGenerator.GetInt32 消除取模偏置，
+    /// 至少含大写/小写/数字/安全特殊字符各一个，剔除易混淆字符 0 O o 1 l I，最后随机洗牌消除固定位置偏差。
+    /// </summary>
+    public static string GenerateTemporaryPassword()
+    {
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const string lower = "abcdefghijkmnpqrstuvwxyz";
+        const string digits = "23456789";
+        const string specials = "!@#$%^&*()-_=+";
+        const string all = upper + lower + digits + specials;
+        const int length = 14;
+        var chars = new char[length];
+        chars[0] = Pick(upper);
+        chars[1] = Pick(lower);
+        chars[2] = Pick(digits);
+        chars[3] = Pick(specials);
+        for (var i = 4; i < length; i++) chars[i] = Pick(all);
+        for (var i = length - 1; i > 0; i--)
+        {
+            var j = RandomNumberGenerator.GetInt32(i + 1);
+            (chars[i], chars[j]) = (chars[j], chars[i]);
+        }
+        return new string(chars);
+
+        static char Pick(string pool) => pool[RandomNumberGenerator.GetInt32(pool.Length)];
+    }
+
+    /// <summary>
+    /// 一键随机重置强密码：明文与哈希绝不写入审计 JSON、日志、URL 或错误提示，仅在本次响应中返回一次。
+    /// </summary>
+    public async Task<Result<ResetPasswordResult>> ResetPasswordRandomAsync(long userId, CancellationToken ct = default)
+    {
+        await currentUser.LoadAsync();
+        if (!currentUser.HasPermission(Permissions.UserUpdate))
+            return Result<ResetPasswordResult>.Fail("无权重置用户密码", "PERMISSION_DENIED");
+        var user = await users.GetTrackedAsync(uow.Db, userId);
+        if (user is null) return Result<ResetPasswordResult>.Fail("用户不存在", "NOT_FOUND");
+        if (user.PrimaryDepartmentId is null && !scope.HasGlobalAccess(Permissions.UserUpdate))
+            return Result<ResetPasswordResult>.Fail("无权重置该用户", "OUT_OF_SCOPE");
+        if (user.PrimaryDepartmentId is { } departmentId
+            && !(await scope.EnsureDepartmentAccessAsync(departmentId, Permissions.UserUpdate)).IsSuccess)
+            return Result<ResetPasswordResult>.Fail("无权重置该用户", "OUT_OF_SCOPE");
+
+        var currentRoles = await users.GetDetailAsync(uow.Db, userId);
+        var platformAdminRoleId = await roles.GetIdByCodeAsync(RoleCodes.PlatformAdmin);
+        var isPlatformAdminTarget = platformAdminRoleId.HasValue
+            && currentRoles?.Roles.Any(x => x.RoleId == platformAdminRoleId.Value) == true;
+        if (!scope.HasGlobalAccess(Permissions.UserUpdate) && isPlatformAdminTarget)
+            return Result<ResetPasswordResult>.Fail("不能重置平台管理员密码", "SELF_PROTECTION");
+        if (userId == currentUser.Id)
+            return Result<ResetPasswordResult>.Fail("不能在此重置当前登录账号密码，请前往“账号安全”修改密码", "SELF_PROTECTION");
+
+        var temporaryPassword = GenerateTemporaryPassword();
+        var now = clock.UtcNow;
+        await uow.ExecuteInTransactionAsync(async db =>
+        {
+            var tracked = await users.GetTrackedAsync(db, userId) ?? throw new InvalidOperationException("用户不存在。");
+            tracked.PasswordHash = passwordHasher.HashPassword(tracked, temporaryPassword);
+            tracked.MustChangePassword = true;
+            tracked.UpdatedAt = now;
+            tracked.RowVersion++;
+            await audit.WriteAsync(db, clock, currentUser.GetAuditContext(), "user.reset_password", "AppUser", userId,
+                after: new { userId, tracked.Username, tracked.DisplayName, mustChangePassword = true });
+            await db.SaveChangesAsync();
+        });
+        if (sessionInvalidator is not null) await sessionInvalidator.InvalidateUserAsync(userId);
+        return Result<ResetPasswordResult>.Ok(new ResetPasswordResult(userId, user.Username, user.DisplayName, temporaryPassword, true));
     }
 
     public async Task<Result> UpdateAsync(long id, UserEditInput input, long expectedRowVersion)

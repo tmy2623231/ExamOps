@@ -35,12 +35,27 @@ else
 {
     <div class="import-stack">
         <section class="card import-card" aria-labelledby="import-setup-title">
-            <header class="card-header"><div><h2 id="import-setup-title" class="card-title">1. 选择题库与文件</h2><p class="field-hint">仅支持 .xlsx，文件不能超过 10 MiB。支持题型：单选题 / 多选题 / 判断题。</p></div><a class="btn btn-secondary" href="/api/v1/question-banks/template" download="题目导入模板.xlsx">下载 XLSX 模板</a></header>
+            <header class="card-header"><div><h2 id="import-setup-title" class="card-title">1. 选择题库与录入方式</h2><p class="field-hint">支持上传 .xlsx（≤10 MiB）或直接粘贴纯文本题目；题型仅支持单选题 / 多选题 / 判断题。</p></div><a class="btn btn-secondary" href="/api/v1/question-banks/template" download="题目导入模板.xlsx">下载 XLSX 模板</a></header>
             <div class="card-body">
+                <div class="import-mode-tabs" role="group" aria-label="录入方式">
+                    <button type="button" class="btn btn-sm @(_entryMode == "File" ? "btn-primary" : "btn-secondary")" aria-pressed="@(_entryMode == "File" ? "true" : "false")" @onclick='() => SwitchEntryMode("File")'>上传 .xlsx 文件</button>
+                    <button type="button" class="btn btn-sm @(_entryMode == "Text" ? "btn-primary" : "btn-secondary")" aria-pressed="@(_entryMode == "Text" ? "true" : "false")" @onclick='() => SwitchEntryMode("Text")'>纯文本粘贴录入</button>
+                </div>
                 <div class="form-grid">
                     <div class="field"><label for="import-bank">目标题库</label><select id="import-bank" class="select" @bind="_bankId" @bind:after="BankChanged" disabled="@_busy"><option value="0">请选择题库</option>@foreach (var bank in _banks) { <option value="@bank.Id">@bank.Name</option> }</select><span class="field-hint">@(_banks.FirstOrDefault(x => x.Id == _bankId) is { } selectedBank ? $"所属部门：{selectedBank.DepartmentName}" : "请选择当前账号有导入权限的启用题库。")</span></div>
                     <div class="field"><label for="import-mode">导入模式 <InfoTip Text="全部成功：任一行失败整批回滚；跳过错误行：写入有效行并跳过错误行" Label="导入模式说明" /></label><select id="import-mode" class="select" @bind="_mode" @bind:after="ModeChanged" disabled="@_busy"><option value="AllOrNothing">全部成功（AllOrNothing）</option><option value="SkipInvalid">跳过错误行（SkipInvalid）</option></select><span class="field-hint">@(_mode == "AllOrNothing" ? "任一行写入失败则整批回滚，不覆盖已有题目。" : "导入有效行并跳过错误行，不覆盖重复编码。")</span></div>
-                    <div class="field field-full"><label for="import-file">题目文件</label><InputFile id="import-file" class="input" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" OnChange="FileSelectedAsync" disabled="@_busy" @key="_fileInputKey" />@if (_file is not null) { <div class="import-file-row"><span class="field-hint">已选择：@_file.Name（@FormatFileSize(_file.Size)）</span><button type="button" class="btn btn-ghost btn-sm" disabled="@_busy" @onclick="ClearFile">移除文件</button></div> }</div>
+                    @if (_entryMode == "File")
+                    {
+                        <div class="field field-full"><label for="import-file">题目文件</label><InputFile id="import-file" class="input" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" OnChange="FileSelectedAsync" disabled="@_busy" @key="_fileInputKey" />@if (_file is not null) { <div class="import-file-row"><span class="field-hint">已选择：@_file.Name（@FormatFileSize(_file.Size)）</span><button type="button" class="btn btn-ghost btn-sm" disabled="@_busy" @onclick="ClearFile">移除文件</button></div> }</div>
+                    }
+                    else
+                    {
+                        <div class="field field-full">
+                            <label for="import-raw">粘贴题目文本 <InfoTip Text="按空行或题号分隔多道题；支持 1. [单选] 题干、A. 选项、答案：AB、分值：5、难度：中、标签：安全,应急、解析：... 等常见写法；缺省题型/分值/难度会自动推断并补全编码。" Label="纯文本格式说明" /></label>
+                            <textarea id="import-raw" class="textarea" rows="10" @bind="_rawText" disabled="@_busy" placeholder="1. [单选] 下列哪项属于安全操作？&#10;A. 擅自绕过审批&#10;B. 按规程双人复核&#10;答案：B&#10;分值：5&#10;难度：中&#10;&#10;2. [判断] 值班冲突可申请统一重考。&#10;答案：对"></textarea>
+                            <div class="import-actions"><button type="button" class="btn btn-ghost btn-sm" disabled="@_busy" @onclick="FillTextTemplate">填入示例模板</button><span class="field-hint">点击填入示例后可直接生成预览，确认导入流程与文件上传完全一致。</span></div>
+                        </div>
+                    }
                 </div>
                 @if (_fileError is not null) { <Alert Kind="danger" Message="@_fileError" /> }
                 @if (_previewError is not null) { <Alert Kind="danger" Message="@_previewError" /> }
@@ -51,7 +66,7 @@ else
         @if (_preview is { } preview)
         {
             <section class="card import-card" aria-labelledby="import-preview-title">
-                <header class="card-header"><div><h2 id="import-preview-title" class="card-title">2. 检查预览与导入</h2><p class="field-hint">批次 #@preview.BatchId · @(_detail?.FileName ?? _file?.Name) · @ModeLabel(_detail?.Mode ?? _mode)</p></div><span class="badge @StatusClass(preview.Status)">@StatusLabel(preview.Status)</span></header>
+                <header class="card-header"><div><h2 id="import-preview-title" class="card-title">2. 检查预览与导入</h2><p class="field-hint">批次 #@preview.BatchId · @(_detail?.FileName ?? (_entryMode == "Text" ? "纯文本粘贴录入" : _file?.Name)) · @ModeLabel(_detail?.Mode ?? _mode)</p></div><span class="badge @StatusClass(preview.Status)">@StatusLabel(preview.Status)</span></header>
                 <div class="card-body">
                     @if (preview.Replayed) { <Alert Kind="info" Message="检测到相同文件，已恢复此前批次；不会重复创建预览，也不会自动写入题目。" /> }
                     @if (_result is not null) { <Alert Kind="@(_result.FailedRows == 0 ? "success" : "warning")" Message="@(_result.FailedRows == 0 ? $"导入结果：共写入 {_result.ImportedRows} 行；终态重复确认不会重复写入。" : $"导入结果：写入 {_result.ImportedRows} 行，失败 {_result.FailedRows} 行，可下载错误报告。")" /> }
@@ -128,6 +143,8 @@ else
     private HashSet<int> _excludedWarningRows = [];
     private long _bankId;
     private string _mode = "AllOrNothing";
+    private string _entryMode = "File";
+    private string _rawText = "";
     private int _fileInputKey;
     private int _rowPage = 1;
     private bool _loading = true;
@@ -149,7 +166,8 @@ else
     private IJSObjectReference? _module;
     private bool _busy => _previewing || _rowsLoading || _confirming || _downloadingReport;
     private int RowsToImport => _preview is null ? 0 : Math.Max(0, _preview.ValidRows - _excludedWarningRows.Count);
-    private bool CanPreview => !_busy && _bankId > 0 && _file is not null && _preview is null;
+    private bool CanPreview => !_busy && _bankId > 0 && _preview is null
+        && (_entryMode == "File" ? _file is not null : !string.IsNullOrWhiteSpace(_rawText));
     private bool CanConfirm => !_busy && _preview is not null && (IsTerminal(_preview.Status) || (_detail is not null && _rowsError is null && RowsToImport > 0 && !(_mode == "AllOrNothing" && _preview.InvalidRows > 0)));
 
     protected override async Task OnInitializedAsync()
@@ -184,6 +202,33 @@ else
 
     private void BankChanged() => ResetPreviewState();
     private void ModeChanged() => ResetPreviewState();
+    private void SwitchEntryMode(string mode) { if (_busy) return; _entryMode = mode; _fileError = null; ResetPreviewState(); }
+    private void FillTextTemplate()
+    {
+        _rawText = """
+            1. [单选] 下列哪项属于正确的安全操作？
+            A. 擅自绕过审批流程
+            B. 按规程执行双人复核
+            C. 将账号密码shared给同事
+            答案：B
+            分值：5
+            难度：中
+            标签：安全,操作规范
+            解析：双人复核可降低误操作风险。
+
+            2. [多选] 应急演练前应完成哪些准备？
+            A. 确认演练范围
+            B. 通知参与人员
+            C. 准备应急物资
+            答案：ABC
+            分值：5
+            难度：易
+
+            3. 值班冲突可申请统一重考。
+            答案：对
+            """;
+        _fileError = null; ResetPreviewState();
+    }
     private void ResetPreviewState()
     {
         _preview = null; _result = null; _detail = null; _excludedWarningRows.Clear();
@@ -205,12 +250,21 @@ else
 
     private async Task PreviewAsync()
     {
-        if (!CanPreview || _file is not { } file) return;
+        if (!CanPreview) return;
         _previewing = true; _previewError = null;
         try
         {
-            await using var stream = file.OpenReadStream(MaxFileSize);
-            var result = await ImportService.PreviewAsync(_bankId, stream, file.Name, _mode);
+            Result<QuestionImportPreview> result;
+            if (_entryMode == "Text")
+            {
+                result = await ImportService.PreviewTextAsync(_bankId, _rawText, _mode);
+            }
+            else
+            {
+                if (_file is not { } file) return;
+                await using var stream = file.OpenReadStream(MaxFileSize);
+                result = await ImportService.PreviewAsync(_bankId, stream, file.Name, _mode);
+            }
             if (!result.IsSuccess || result.Value is null) { _previewError = result.Error ?? "预览失败，请稍后重试。"; return; }
             _preview = result.Value; _rowPage = 1; _excludedWarningRows.Clear();
             _result = IsTerminal(_preview.Status) ? _preview : null; _confirmWasTerminal = _result is not null;

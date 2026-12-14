@@ -5,7 +5,9 @@ publish/
 TestResults/
 coverage/
 docs/
-scripts/
+scripts/*
+!scripts/backup-pg.ps1
+!scripts/backup-pg.sh
 .vs/
 .qoder/
 *.user

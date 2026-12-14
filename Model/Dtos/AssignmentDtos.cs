@@ -30,3 +30,44 @@ public sealed record ExamAssignmentRow(
 public sealed record AssignmentQuery(long TaskId, string? Status, string? Keyword, int PageIndex, int PageSize);
 public sealed record RevokeAssignmentInput(long RowVersion, string Reason, string InProgressPolicy);
 public sealed record GrantRetakeInput(long RowVersion, int ExtraAttempts, string Reason, DateTime? ExpiresAt);
+
+/// <summary>批量补考范围常量（零 Schema 变更，复用 RetakeGrant 与 Assignment 状态机）。</summary>
+public static class BatchRetakeModes
+{
+    public const string ExpiredOrFailed = "ExpiredOrFailed";
+    public const string ExpiredOnly = "ExpiredOnly";
+    public const string FailedOnly = "FailedOnly";
+    public static readonly string[] All = [ExpiredOrFailed, ExpiredOnly, FailedOnly];
+}
+
+public sealed record PreviewBatchRetakeInput(long TaskId, string Mode);
+
+/// <summary>AvailableTo 采用 Unspecified 业务挂钟时间，与 ExamTask/ExamAssignment 的时间约定一致。</summary>
+public sealed record BatchRetakePreview(
+    long TaskId,
+    string TaskTitle,
+    string Mode,
+    int EligibleCount,
+    int SkippedCount,
+    IReadOnlyList<string> SampleUsers,
+    IReadOnlyList<string> SkipReasons);
+
+public sealed record GrantBatchRetakeInput(
+    long TaskId,
+    string Mode,
+    int ExtraAttempts,
+    DateTime? AvailableTo,
+    string Reason);
+
+public sealed record BatchRetakeResult(long TaskId, string Mode, int GrantedCount, int SkippedCount);
+
+public sealed record SupplementNewMembersPreview(
+    long TaskId,
+    string TaskTitle,
+    long? DepartmentId,
+    string DepartmentName,
+    int CandidateCount,
+    IReadOnlyList<string> SampleUsers,
+    string? Message);
+
+public sealed record SupplementNewMembersResult(long TaskId, int GrantedCount, int SkippedCount);

@@ -344,6 +344,42 @@ public sealed class QuestionRepository(IUnitOfWork uow)
                   select new DraftPublishCandidate(q.Id, v.Id, q.RowVersion))
             .ToListAsync();
 
+    /// <summary>
+    /// 发布前试考预览抽题：只读投影，仅返回题干、题型、选项、参考答案/解析与分值，不产生任何作答记录。
+    /// </summary>
+    public async Task<IReadOnlyList<PublishedPreviewQuestionRow>> GetPublishedPreviewQuestionsAsync(
+        ExamDbContext db, long bankId, IReadOnlyDictionary<string, int> typeCounts, CancellationToken ct = default)
+    {
+        var wanted = typeCounts.Where(x => x.Value > 0)
+            .ToDictionary(x => x.Key, x => Math.Min(x.Value, 5), StringComparer.Ordinal);
+        if (wanted.Count == 0) return [];
+
+        var candidates = await (from question in db.Questions.AsNoTracking()
+                                join version in db.QuestionVersions.AsNoTracking() on question.CurrentVersionId equals version.Id
+                                where question.BankId == bankId && question.Status == "Published"
+                                    && version.Status == "Published" && wanted.Keys.Contains(question.Type)
+                                orderby question.Id
+                                select new
+                                {
+                                    version.Id, question.Type, version.Stem, version.AnswerJson,
+                                    version.Analysis, version.DefaultScore
+                                }).ToListAsync(ct);
+        var selected = candidates.GroupBy(x => x.Type)
+            .SelectMany(group => wanted.TryGetValue(group.Key, out var take) ? group.Take(take) : [])
+            .ToArray();
+        if (selected.Length == 0) return [];
+
+        var versionIds = selected.Select(x => x.Id).ToArray();
+        var options = await db.QuestionOptions.AsNoTracking()
+            .Where(x => versionIds.Contains(x.QuestionVersionId))
+            .OrderBy(x => x.QuestionVersionId).ThenBy(x => x.SortOrder)
+            .Select(x => new { x.QuestionVersionId, x.Label, x.Content, x.IsCorrect }).ToListAsync(ct);
+        return selected.Select(x => new PublishedPreviewQuestionRow(x.Id, x.Type, x.Stem, x.AnswerJson,
+            x.Analysis, x.DefaultScore,
+            options.Where(option => option.QuestionVersionId == x.Id)
+                .Select(option => new PreviewOptionRow(option.Label, option.Content, option.IsCorrect)).ToArray())).ToArray();
+    }
+
     /// <summary>题库内已存在的外部编码集合（导入去重用）。</summary>
     public async Task<IReadOnlyList<string>> GetExistingExternalCodesAsync(ExamDbContext db, long bankId)
         => await db.Questions.AsNoTracking().Where(x => x.BankId == bankId && x.ExternalCode != null)
@@ -468,3 +504,7 @@ public sealed class QuestionRepository(IUnitOfWork uow)
 
 public sealed record BankTypeStatRow(long BankId, string Status, string Type, int Count);
 public sealed record DraftPublishCandidate(long QuestionId, long VersionId, long RowVersion);
+public sealed record PreviewOptionRow(string Label, string Text, bool IsCorrect);
+public sealed record PublishedPreviewQuestionRow(
+    long VersionId, string Type, string Stem, string AnswerJson, string? Analysis, decimal Score,
+    IReadOnlyList<PreviewOptionRow> Options);

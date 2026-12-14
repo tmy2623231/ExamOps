@@ -1,6 +1,7 @@
 @page "/exams/tasks"
 @attribute [Authorize(Policy = Permissions.ExamTaskRead)]
 @inject ExamTaskService Service
+@inject AssignmentService Assignments
 @inject OrganizationService Organization
 @inject ILogger<ExamTasks> Logger
 @implements IAsyncDisposable
@@ -58,13 +59,47 @@
                         <div><dt>时长 / 次数</dt><dd>@task.DurationMinutes 分钟 / @task.AttemptLimit 次</dd></div>
                         <div><dt>安排 / 作答中</dt><dd>@task.AssignmentCount / @task.InProgressCount</dd></div>
                     </dl>
-                    <footer class="exam-card__footer"><span class="exam-card__meta">试卷：@(task.PaperTitle ?? "未选择")</span><a class="btn btn-secondary" href="/exams/tasks/@task.Id"><Icon Name="edit" />查看详情</a></footer>
+                    <footer class="exam-card__footer">
+                        <span class="exam-card__meta">试卷：@(task.PaperTitle ?? "未选择")</span>
+                        <div class="exam-actions">
+                            <a class="btn btn-secondary" href="/exams/tasks/@task.Id"><Icon Name="edit" />查看详情</a>
+                            <AuthorizeView Policy="@Permissions.ExamTaskCreate"><a class="btn btn-ghost" href="/exams/quick-publish?fromTaskId=@task.Id"><Icon Name="arrow-right" />复用发考</a></AuthorizeView>
+                            <button type="button" class="btn btn-ghost" @onclick="() => OpenShare(task)"><Icon Name="grid" />扫码分享</button>
+                            @if (task.Status == "Published")
+                            {
+                                <AuthorizeView Policy="@Permissions.ExamAssignmentCreate"><button type="button" class="btn btn-ghost" disabled="@_supplementBusy" @onclick="() => OpenSupplement(task)">补发新成员</button></AuthorizeView>
+                            }
+                        </div>
+                    </footer>
                 </article>
             }
         </section>
         <section class="card"><Pagination TotalCount="_result.TotalCount" PageIndex="_result.PageIndex" PageSize="_result.PageSize" PageChanged="ChangePageAsync" /></section>
     }
 </div>
+
+<ExamShareModal IsOpen="_shareOpen" TaskId="_shareTaskId" TaskTitle="@_shareTaskTitle" OnClose="() => _shareOpen = false" />
+
+<Modal IsOpen="_supplementOpen" Title="补发新成员" OnClose="CloseSupplement">
+    <ChildContent>
+        <p class="exam-confirm-copy">为“@_supplementTask?.Title”补发目标部门中尚未安排的新成员；仅补发当前数据范围内、启用且无有效安排的用户。</p>
+        @if (_supplementBusy)
+        {
+            <div class="loading-state compact" role="status"><span class="spinner" aria-hidden="true"></span>正在检查新成员…</div>
+        }
+        else if (_supplementPreview is { } preview)
+        {
+            <dl class="exam-card__facts">
+                <div><dt>目标部门</dt><dd>@preview.DepartmentName</dd></div>
+                <div><dt>待补发人数</dt><dd>@preview.CandidateCount 人</dd></div>
+            </dl>
+            @if (!string.IsNullOrWhiteSpace(preview.Message)) { <Alert Kind="info" Message="@preview.Message" /> }
+            @if (preview.SampleUsers.Count > 0) { <p class="field-hint">示例：@string.Join("、", preview.SampleUsers)</p> }
+        }
+        @if (!string.IsNullOrWhiteSpace(_supplementError)) { <Alert Kind="danger" Message="@_supplementError" /> }
+    </ChildContent>
+    <FooterContent><button type="button" class="btn btn-secondary" disabled="@_supplementBusy" @onclick="CloseSupplement">取消</button><button type="button" class="btn btn-primary" disabled="@(_supplementBusy || _supplementPreview is null || _supplementPreview.CandidateCount == 0)" @onclick="ConfirmSupplementAsync">确认补发</button></FooterContent>
+</Modal>
 
 @code {
     private PagedResult<ExamTaskRow>? _result;
@@ -77,6 +112,14 @@
     private int _loadVersion;
     private const int PageSize = 20;
     private bool _loading = true;
+    private bool _shareOpen;
+    private long _shareTaskId;
+    private string _shareTaskTitle = "";
+    private bool _supplementOpen;
+    private bool _supplementBusy;
+    private ExamTaskRow? _supplementTask;
+    private SupplementNewMembersPreview? _supplementPreview;
+    private string? _supplementError;
     private string? _loadError;
     private string? _filterError;
     private string? _message;
@@ -139,6 +182,49 @@
         _searchCancellation?.Cancel();
         _keyword = ""; _departmentId = null; _status = ""; _pageIndex = 1; _message = null;
         await LoadAsync();
+    }
+
+    private void OpenShare(ExamTaskRow task)
+    {
+        _shareTaskId = task.Id; _shareTaskTitle = task.Title; _shareOpen = true;
+    }
+
+    private async Task OpenSupplement(ExamTaskRow task)
+    {
+        if (_supplementBusy) return;
+        _supplementTask = task; _supplementOpen = true; _supplementBusy = true;
+        _supplementError = null; _supplementPreview = null;
+        try
+        {
+            var result = await Assignments.PreviewSupplementNewMembersAsync(task.Id);
+            if (!result.IsSuccess || result.Value is null) { _supplementError = result.Error ?? "补发预演失败。"; return; }
+            _supplementPreview = result.Value;
+        }
+        catch (Exception ex) { Logger.LogError(ex, "补发新成员预演失败"); _supplementError = "补发预演失败，请稍后重试。"; }
+        finally { _supplementBusy = false; }
+    }
+
+    private void CloseSupplement()
+    {
+        if (_supplementBusy) return;
+        _supplementOpen = false; _supplementTask = null; _supplementPreview = null;
+    }
+
+    private async Task ConfirmSupplementAsync()
+    {
+        if (_supplementBusy || _supplementTask is not { } task) return;
+        _supplementBusy = true; _supplementError = null;
+        try
+        {
+            var result = await Assignments.SupplementNewMembersAsync(task.Id);
+            if (!result.IsSuccess || result.Value is null) { _supplementError = result.Error ?? "补发失败。"; return; }
+            _supplementOpen = false; _supplementPreview = null; _supplementTask = null;
+            _message = $"补发完成：成功 {result.Value.GrantedCount} 人，跳过 {result.Value.SkippedCount} 人。";
+            _messageKind = "success";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "补发新成员失败"); _supplementError = "补发失败，请稍后重试。"; }
+        finally { _supplementBusy = false; }
     }
 
     public ValueTask DisposeAsync()

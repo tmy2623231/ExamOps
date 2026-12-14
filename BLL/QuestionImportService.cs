@@ -136,6 +136,28 @@ public sealed class QuestionImportService(
         }
     }
 
+    /// <summary>纯文本粘贴快导：解析文本→生成合规“题目”工作表→复用现有预览/落盘/去重流程，不跳过任何校验。</summary>
+    public async Task<Result<QuestionImportPreview>> PreviewTextAsync(long bankId, string rawText, string mode,
+        CancellationToken cancellationToken = default)
+    {
+        await currentUser.LoadAsync();
+        if (!currentUser.IsAuthenticated || !currentUser.HasPermission(Permissions.QuestionImport))
+            return Result<QuestionImportPreview>.Fail("权限不足", "PERMISSION_DENIED");
+        mode = mode?.Trim() ?? "";
+        if (mode is not ("AllOrNothing" or "SkipInvalid"))
+            return Result<QuestionImportPreview>.Fail("导入模式不正确", "INVALID_MODE");
+        var bank = await questionService.GetBankAsync(bankId);
+        if (bank is null) return Result<QuestionImportPreview>.Fail("题库不存在", "NOT_FOUND");
+        if (bank.Status != "Active" || !(await scope.EnsureDepartmentAccessAsync(bank.DepartmentId, Permissions.QuestionImport)).IsSuccess)
+            return Result<QuestionImportPreview>.Fail("无权在该题库导入题目或题库已归档", "OUT_OF_SCOPE");
+
+        var parsed = TextQuestionParser.Parse(rawText);
+        if (!parsed.IsSuccess || parsed.Rows.Count == 0)
+            return Result<QuestionImportPreview>.Fail(parsed.Errors.FirstOrDefault() ?? "没有可导入的题目", "INVALID_TEXT");
+        using var stream = TextQuestionParser.BuildXlsxFromParsedRows(parsed.Rows);
+        return await PreviewAsync(bankId, stream, "paste-import.xlsx", mode, cancellationToken);
+    }
+
     public async Task<Result<QuestionImportPreview>> ConfirmAsync(long bankId, ImportConfirmInput input,
         CancellationToken cancellationToken = default)
     {

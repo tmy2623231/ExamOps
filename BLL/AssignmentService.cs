@@ -258,6 +258,190 @@ public sealed class AssignmentService(
         catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Result.Fail("加次请求已处理", "IDEMPOTENCY_REPLAY"); }
     }
 
+    public async Task<Result<BatchRetakePreview>> PreviewBatchRetakeAsync(PreviewBatchRetakeInput input, CancellationToken ct = default)
+    {
+        await currentUser.LoadAsync();
+        if (!Can(Permissions.ExamAssignmentGrantRetake)) return Result<BatchRetakePreview>.Fail("权限不足", "PERMISSION_DENIED");
+        if (!BatchRetakeModes.All.Contains(input.Mode)) return Result<BatchRetakePreview>.Fail("补考范围无效", "VALIDATION_ERROR");
+        var task = await tasks.GetNoTrackingAsync(uow.Db, input.TaskId);
+        if (task is null) return Result<BatchRetakePreview>.Fail("考试任务不存在", "NOT_FOUND");
+        if (!await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, Permissions.ExamAssignmentGrantRetake))
+            return OutOfScope<BatchRetakePreview>();
+        if (task.Status != ExamTaskStatus.Published)
+            return Result<BatchRetakePreview>.Fail("只能对已发布任务批量发放补考", "EXAM_TASK_NOT_PUBLISHED");
+
+        var allowed = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamAssignmentGrantRetake);
+        var candidates = await assignments.GetBatchRetakeCandidatesAsync(uow.Db, task.Id, allowed, clock.UtcNow, ct);
+        var nowLocal = TimeFormat.ToLocal(clock.UtcNow);
+        var eligible = candidates.Where(x => EvaluateBatchRetake(x, input.Mode, task, nowLocal).Eligible).ToArray();
+        var skipReasons = candidates
+            .Select(x => EvaluateBatchRetake(x, input.Mode, task, nowLocal).Reason)
+            .Where(x => x is not null).GroupBy(x => x!, StringComparer.Ordinal)
+            .OrderByDescending(x => x.Count()).ThenBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => x.Count() > 1 ? $"{x.Key} ×{x.Count()}" : x.Key).Take(8).ToArray();
+        var sampleUsers = eligible.Take(8).Select(x => $"{x.DisplayName}（{x.DepartmentName}）").ToArray();
+        return Result<BatchRetakePreview>.Ok(new BatchRetakePreview(task.Id, task.Title, input.Mode,
+            eligible.Length, candidates.Count - eligible.Length, sampleUsers, skipReasons));
+    }
+
+    public async Task<Result<BatchRetakeResult>> BatchGrantRetakeAsync(GrantBatchRetakeInput input, CancellationToken ct = default)
+    {
+        await currentUser.LoadAsync();
+        if (!Can(Permissions.ExamAssignmentGrantRetake)) return Result<BatchRetakeResult>.Fail("权限不足", "PERMISSION_DENIED");
+        if (!BatchRetakeModes.All.Contains(input.Mode)) return Result<BatchRetakeResult>.Fail("补考范围无效", "VALIDATION_ERROR");
+        if (input.ExtraAttempts is < 1 or > 5) return Result<BatchRetakeResult>.Fail("追加次数需为 1–5", "VALIDATION_ERROR");
+        var reason = input.Reason?.Trim() ?? "";
+        if (reason.Length < 10) return Result<BatchRetakeResult>.Fail("批量补考原因至少需要 10 个字符", "REASON_REQUIRED");
+        var task = await tasks.GetNoTrackingAsync(uow.Db, input.TaskId);
+        if (task is null) return Result<BatchRetakeResult>.Fail("考试任务不存在", "NOT_FOUND");
+        if (!await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, Permissions.ExamAssignmentGrantRetake))
+            return OutOfScope<BatchRetakeResult>();
+        if (task.Status != ExamTaskStatus.Published)
+            return Result<BatchRetakeResult>.Fail("只能对已发布任务批量发放补考", "EXAM_TASK_NOT_PUBLISHED");
+        if (input.AvailableTo.HasValue && DateTime.SpecifyKind(input.AvailableTo.Value, DateTimeKind.Unspecified) <= task.AvailableFrom)
+            return Result<BatchRetakeResult>.Fail("新截止时间必须晚于任务开放时间", "VALIDATION_ERROR");
+
+        var allowed = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamAssignmentGrantRetake);
+        var candidates = await assignments.GetBatchRetakeCandidatesAsync(uow.Db, task.Id, allowed, clock.UtcNow, ct);
+        var nowLocal = TimeFormat.ToLocal(clock.UtcNow);
+        var nowUtc = clock.UtcNow;
+        var eligible = candidates.Where(x => EvaluateBatchRetake(x, input.Mode, task, nowLocal).Eligible).ToArray();
+        var granted = 0;
+        var skipped = candidates.Count - eligible.Length;
+        if (eligible.Length > 0)
+        {
+            await uow.ExecuteInTransactionAsync(async db =>
+            {
+                var tracked = await assignments.GetTrackedByIdsAsync(db, eligible.Select(x => x.AssignmentId).ToArray(), ct);
+                foreach (var assignment in tracked.OrderBy(x => x.Id))
+                {
+                    // 事务内复核：避免并发下出现进行中作答或状态漂移。终态安排保持不可变（数据库守卫约束）。
+                    if (assignment.Status is AssignmentStatus.Revoked or AssignmentStatus.Expired or AssignmentStatus.Closed
+                        || await db.ExamAttempts.AnyAsync(x => x.AssignmentId == assignment.Id && x.Status == AttemptStatus.InProgress && x.VoidedAt == null, ct))
+                    { skipped++; continue; }
+                    db.RetakeGrants.Add(new RetakeGrant
+                    {
+                        AssignmentId = assignment.Id, ExtraAttempts = input.ExtraAttempts, Reason = reason,
+                        GrantedBy = ActorId(), ExpiresAt = null,
+                        IdempotencyKey = $"batch-retake:{Guid.NewGuid():N}:{assignment.Id}", CreatedAt = nowUtc
+                    });
+                    if (assignment.Status is AssignmentStatus.Submitted or AssignmentStatus.Graded)
+                        assignment.Status = AssignmentStatus.Available;
+                    if (input.AvailableTo.HasValue)
+                    {
+                        var next = DateTime.SpecifyKind(input.AvailableTo.Value, DateTimeKind.Unspecified);
+                        if (next > assignment.AvailableFrom) assignment.AvailableTo = next;
+                    }
+                    assignment.RowVersion++;
+                    granted++;
+                    outbox.Add(db, "exam_assignment.retake_granted", "ExamAssignment", assignment.Id,
+                        new { assignmentId = assignment.Id, taskId = task.Id, extraAttempts = input.ExtraAttempts, batch = true },
+                        $"batch-retake-grant:{assignment.Id}:{Guid.NewGuid():N}", nowUtc);
+                }
+                await db.SaveChangesAsync();
+                await audit.WriteAsync(db, clock, currentUser.GetAuditContext(), "assignment.batch_grant_retake", "ExamTask", task.Id,
+                    after: new { taskId = task.Id, mode = input.Mode, grantedCount = granted, skippedCount = skipped, reason }, reason: reason);
+                await db.SaveChangesAsync();
+            });
+        }
+        return Result<BatchRetakeResult>.Ok(new BatchRetakeResult(task.Id, input.Mode, granted, skipped));
+    }
+
+    private static (bool Eligible, string? Reason) EvaluateBatchRetake(
+        BatchRetakeCandidate c, string mode, ExamTask task, DateTime nowLocal)
+    {
+        if (c.Status is AssignmentStatus.Revoked or AssignmentStatus.Expired or AssignmentStatus.Closed)
+            return (false, "安排已结束或撤回，需重新下发");
+        if (c.HasInProgressAttempt)
+            return (false, "存在进行中作答");
+        var hasSubmitted = c.LatestAttemptStatus is not null;
+        var passed = task.PassScore.HasValue
+            ? (c.LatestScore ?? 0m) >= task.PassScore.Value
+            : c.LatestMaxScore is > 0 && (c.LatestScore ?? 0m) >= c.LatestMaxScore.Value;
+        var expired = !hasSubmitted && c.AvailableTo < nowLocal && c.Status is AssignmentStatus.Pending or AssignmentStatus.Available;
+        var failed = hasSubmitted && !passed && c.Status is AssignmentStatus.Submitted or AssignmentStatus.Graded;
+        var eligible = mode switch
+        {
+            BatchRetakeModes.ExpiredOnly => expired,
+            BatchRetakeModes.FailedOnly => failed,
+            BatchRetakeModes.ExpiredOrFailed => expired || failed,
+            _ => false
+        };
+        if (eligible) return (true, null);
+        return (false, hasSubmitted && passed ? "已及格，无需补考" : "尚未满足补考条件");
+    }
+
+    public async Task<Result<SupplementNewMembersPreview>> PreviewSupplementNewMembersAsync(long taskId, CancellationToken ct = default)
+    {
+        await currentUser.LoadAsync();
+        if (!Can(Permissions.ExamAssignmentCreate)) return Result<SupplementNewMembersPreview>.Fail("权限不足", "PERMISSION_DENIED");
+        var task = await tasks.GetNoTrackingAsync(uow.Db, taskId);
+        if (task is null) return Result<SupplementNewMembersPreview>.Fail("考试任务不存在", "NOT_FOUND");
+        if (!await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, Permissions.ExamAssignmentCreate))
+            return OutOfScope<SupplementNewMembersPreview>();
+        if (task.Status != ExamTaskStatus.Published)
+            return Result<SupplementNewMembersPreview>.Fail("只能对已发布任务补发新成员", "EXAM_TASK_NOT_PUBLISHED");
+        var departmentPath = await assignments.GetDepartmentPathAsync(uow.Db, task.DepartmentId);
+        if (departmentPath is null)
+            return Result<SupplementNewMembersPreview>.Fail("任务所属部门不存在，请进入分配管理使用“下发考试”选择部门。", "NOT_FOUND");
+        var allowed = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamAssignmentCreate);
+        var candidates = await assignments.GetSupplementCandidatesAsync(uow.Db, taskId, departmentPath, allowed, ct);
+        var departmentName = await uow.Db.Departments.AsNoTracking()
+            .Where(x => x.Id == task.DepartmentId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? "";
+        var message = candidates.Count == 0
+            ? "目标部门内没有尚未安排且处于启用状态的新成员；如需指定其他部门，请进入分配管理使用“下发考试”选择部门。"
+            : null;
+        return Result<SupplementNewMembersPreview>.Ok(new SupplementNewMembersPreview(task.Id, task.Title,
+            task.DepartmentId, departmentName, candidates.Count, candidates.Take(8).Select(x => $"{x.DisplayName}（{x.DepartmentName}）").ToArray(), message));
+    }
+
+    public async Task<Result<SupplementNewMembersResult>> SupplementNewMembersAsync(long taskId, CancellationToken ct = default)
+    {
+        await currentUser.LoadAsync();
+        if (!Can(Permissions.ExamAssignmentCreate)) return Result<SupplementNewMembersResult>.Fail("权限不足", "PERMISSION_DENIED");
+        var task = await tasks.GetNoTrackingAsync(uow.Db, taskId);
+        if (task is null) return Result<SupplementNewMembersResult>.Fail("考试任务不存在", "NOT_FOUND");
+        if (!await scope.CanAccessTaskAsync(task.Id, task.DepartmentId, Permissions.ExamAssignmentCreate))
+            return OutOfScope<SupplementNewMembersResult>();
+        if (task.Status != ExamTaskStatus.Published)
+            return Result<SupplementNewMembersResult>.Fail("只能对已发布任务补发新成员", "EXAM_TASK_NOT_PUBLISHED");
+        var departmentPath = await assignments.GetDepartmentPathAsync(uow.Db, task.DepartmentId);
+        if (departmentPath is null)
+            return Result<SupplementNewMembersResult>.Fail("任务所属部门不存在，请进入分配管理使用“下发考试”选择部门。", "NOT_FOUND");
+        var allowed = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamAssignmentCreate);
+        var candidates = await assignments.GetSupplementCandidatesAsync(uow.Db, taskId, departmentPath, allowed, ct);
+        if (candidates.Count == 0)
+            return Result<SupplementNewMembersResult>.Fail("目标部门内没有需要补发的新成员。", "NO_TARGETS");
+
+        var now = clock.UtcNow;
+        var granted = 0;
+        await uow.ExecuteInTransactionAsync(async db =>
+        {
+            await ExamLockService.LockTaskAsync(db, taskId);
+            foreach (var candidate in candidates.OrderBy(x => x.UserId))
+            {
+                if (await assignments.FindActiveAsync(db, taskId, candidate.UserId) is not null) continue;
+                var assignment = new ExamAssignment
+                {
+                    TaskId = taskId, UserId = candidate.UserId, DepartmentIdSnapshot = candidate.DepartmentId,
+                    Status = AssignmentStatus.Pending, AvailableFrom = task.AvailableFrom, AvailableTo = task.AvailableTo,
+                    CreatedAt = now, RowVersion = 1
+                };
+                await assignments.AddAssignmentAsync(db, assignment);
+                await db.SaveChangesAsync();
+                granted++;
+                outbox.Add(db, "exam_assignment.created", "ExamAssignment", assignment.Id,
+                    new { assignmentId = assignment.Id, taskId, userId = candidate.UserId, supplement = true },
+                    $"assignment-supplement-created:{assignment.Id}", now);
+            }
+            await db.SaveChangesAsync();
+            await audit.WriteAsync(db, clock, currentUser.GetAuditContext(), "assignment.supplement_new_members", "ExamTask", taskId,
+                after: new { taskId, grantedCount = granted, departmentId = task.DepartmentId });
+            await db.SaveChangesAsync();
+        });
+        return Result<SupplementNewMembersResult>.Ok(new SupplementNewMembersResult(taskId, granted, candidates.Count - granted));
+    }
+
     public async Task<Result> RevokeTaskInternalAsync(ExamDbContext db, ExamTask task, string reason, string policy, ApiAuditMetadata? api)
     {
         var items = await assignments.GetTaskAssignmentsAsync(db, task.Id, true);

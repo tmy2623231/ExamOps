@@ -7,7 +7,7 @@
 
 <div class="exam-page">
     <PageHeader Title="考试报表" Description="查看完成率、成绩分布、及格率、部门对比、题目正确率与异常记录。">
-        <Actions><AuthorizeView Policy="@Permissions.ReportExport"><label class="exam-export-format"><span class="exam-sr-only">导出格式</span><select class="select" @bind="_format" @bind:after="ResetExportMetadata"><option value="XLSX">XLSX</option><option value="CSV">CSV</option></select></label><button type="button" class="btn btn-primary" disabled="@(_taskId is null || _loading || _busy)" @onclick="ExportAsync"><Icon Name="arrow-right" />导出当前报表</button></AuthorizeView></Actions>
+        <Actions><AuthorizeView Policy="@Permissions.ReportExport"><label class="exam-export-format"><span class="exam-sr-only">导出格式</span><select class="select" @bind="_format" @bind:after="ResetExportMetadata"><option value="XLSX">XLSX</option><option value="CSV">CSV</option></select></label><button type="button" class="btn btn-primary" disabled="@(_taskId is null || _loading || _busy)" @onclick="ExportAsync"><Icon Name="arrow-right" />导出当前报表</button><button type="button" class="btn btn-secondary" disabled="@(_taskId is null || _loading || _busy)" @onclick="ExportPackAsync"><Icon Name="grid" />导出领导汇报包 (.xlsx)</button></AuthorizeView></Actions>
     </PageHeader>
     @if (!string.IsNullOrWhiteSpace(_message)) { <Alert Kind="@_messageKind" Message="@_message" Dismissible="true" /> }
     @if (_export is not null)
@@ -192,6 +192,22 @@
             _exportMetadata = null;
         }
         catch (Exception ex) { Logger.LogError(ex, "导出考试报表失败"); _message = "报表导出失败，请稍后重试。"; _messageKind = "danger"; }
+        finally { _busy = false; }
+    }
+
+    private async Task ExportPackAsync()
+    {
+        if (_busy || _taskId is not { } taskId || !CurrentUser.HasPermission(Permissions.ReportExport)) return;
+        _busy = true; _message = null;
+        try
+        {
+            var result = await Service.ExportReportPackAsync(taskId);
+            if (!result.IsSuccess || result.Value is null) { _message = result.Error; _messageKind = "danger"; return; }
+            _export = result.Value;
+            _message = "领导汇报包已生成（4 张工作表），可在上方下载。";
+            _messageKind = "success";
+        }
+        catch (Exception ex) { Logger.LogError(ex, "导出领导汇报包失败"); _message = "汇报包导出失败，请稍后重试。"; _messageKind = "danger"; }
         finally { _busy = false; }
     }
 

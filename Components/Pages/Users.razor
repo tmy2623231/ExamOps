@@ -5,6 +5,7 @@
 @using ExamOps.Model.Common
 @using ExamOps.Model.Dtos
 @inject UserService Service
+@inject ICurrentUser CurrentUser
 @inject ExamOps.Infra.Ui.ToastService Toasts
 @inject IJSRuntime JS
 @inject ILogger<Users> Logger
@@ -79,6 +80,9 @@ else
                             </AuthorizeView>
                             <AuthorizeView Policy="@Permissions.UserDisable">
                                 <button class="btn btn-ghost btn-sm" @onclick="() => ToggleAsync(user)" disabled="@_busy">@(user.Status == "Active" ? "停用" : "启用")</button>
+                            </AuthorizeView>
+                            <AuthorizeView Policy="@Permissions.UserUpdate">
+                                <button class="btn btn-ghost btn-sm" @onclick="() => OpenReset(user)" disabled="@(_busy || user.Id == CurrentUser.Id || (!_canResetProtected && user.Roles.Contains("平台管理员", StringComparison.Ordinal)))" title="@(user.Id == CurrentUser.Id ? "请前往账号安全修改本人密码" : (!_canResetProtected && user.Roles.Contains("平台管理员", StringComparison.Ordinal) ? "无权重置平台管理员密码" : null))">重置密码</button>
                             </AuthorizeView>
                         </td>
                     </tr>
@@ -239,9 +243,36 @@ else
     </FooterContent>
 </Modal>
 
+<Modal IsOpen="_resetConfirmOpen" Title="确认重置密码" OnClose="CloseResetConfirm">
+    <ChildContent>
+        <p class="exam-confirm-copy">确认将“@(_pendingReset?.DisplayName)”（@_pendingReset?.Username）的密码重置为系统随机生成的强密码？</p>
+        <p class="field-hint">确认后将立即下线该账号的既有会话，并强制其下次登录时修改密码。临时密码仅在生成后的弹窗中展示一次。</p>
+        @if (!string.IsNullOrWhiteSpace(_resetError)) { <Alert Kind="danger" Message="@_resetError" /> }
+    </ChildContent>
+    <FooterContent><button type="button" class="btn btn-secondary" disabled="@_busy" @onclick="CloseResetConfirm">取消</button><button type="button" class="btn btn-primary" disabled="@_busy" @onclick="ConfirmResetAsync">生成临时密码</button></FooterContent>
+</Modal>
+
+<Modal IsOpen="_resetResultOpen" Title="临时密码已生成" OnClose="CloseResetResult">
+    <ChildContent>
+        <Alert Kind="warning" Message="请立即复制并安全分发；关闭弹窗后明文临时密码将从内存中清除，且不会再次展示。" />
+        <dl class="user-reset-result">
+            <div><dt>账号</dt><dd><code>@_resetResult?.Username</code></dd></div>
+            <div><dt>姓名</dt><dd>@_resetResult?.DisplayName</dd></div>
+            <div><dt>临时密码</dt><dd><code>@_resetResult?.TemporaryPassword</code></dd></div>
+        </dl>
+    </ChildContent>
+    <FooterContent><button type="button" class="btn btn-secondary" @onclick="CopyResetCredentialAsync">复制账号密码</button><button type="button" class="btn btn-primary" @onclick="CloseResetResult">完成</button></FooterContent>
+</Modal>
+
 @code {
     private bool _confirmOpen;
     private UserRow? _pendingToggle;
+    private bool _canResetProtected;
+    private bool _resetConfirmOpen;
+    private bool _resetResultOpen;
+    private UserRow? _pendingReset;
+    private ResetPasswordResult? _resetResult;
+    private string? _resetError;
     private CancellationTokenSource? _searchCancellation;
     private string ConfirmTitle => _pendingToggle is { Status: "Active" } ? "停用用户" : "启用用户";
     private bool _importOpen;
@@ -332,6 +363,8 @@ else
     {
         try
         {
+            await CurrentUser.LoadAsync();
+            _canResetProtected = CurrentUser.HasRole(RoleCodes.PlatformAdmin);
             _departments = await Service.GetDepartmentsAsync();
             _roles = await Service.GetRolesAsync();
             await LoadAsync();
@@ -469,6 +502,43 @@ else
             Show("用户状态更新失败，请稍后重试。", "danger");
         }
         finally { _busy = false; CloseConfirm(); }
+    }
+
+    private void OpenReset(UserRow user)
+    {
+        if (_busy || user.Id == CurrentUser.Id || (!_canResetProtected && user.Roles.Contains("平台管理员", StringComparison.Ordinal))) return;
+        _pendingReset = user; _resetError = null; _resetConfirmOpen = true;
+    }
+    private void CloseResetConfirm() { if (!_busy) { _resetConfirmOpen = false; _pendingReset = null; } }
+    private void CloseResetResult() { _resetResultOpen = false; _resetResult = null; _pendingReset = null; }
+
+    private async Task ConfirmResetAsync()
+    {
+        if (_busy || _pendingReset is not { } user) return;
+        _busy = true; _resetError = null;
+        try
+        {
+            var result = await Service.ResetPasswordRandomAsync(user.Id);
+            if (!result.IsSuccess || result.Value is null) { _resetError = result.Error ?? "重置密码失败。"; return; }
+            _resetResult = result.Value;
+            _resetConfirmOpen = false; _resetResultOpen = true;
+            Show("临时密码已生成，请复制并安全分发。", "success");
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "随机重置用户密码失败"); _resetError = "重置密码失败，请稍后重试。"; }
+        finally { _busy = false; }
+    }
+
+    private async Task CopyResetCredentialAsync()
+    {
+        if (_resetResult is not { } result) return;
+        var text = $"账号：{result.Username}{Environment.NewLine}姓名：{result.DisplayName}{Environment.NewLine}临时密码：{result.TemporaryPassword}";
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            await Toasts.SuccessAsync("账号密码已复制", result.Username);
+        }
+        catch { await Toasts.InfoAsync("请手动复制账号与临时密码", result.Username); }
     }
 
     private async Task OnKeywordInputAsync(ChangeEventArgs args)

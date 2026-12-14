@@ -63,6 +63,92 @@ public sealed class QuickPublishService(
         return Result<int>.Ok(published);
     }
 
+    /// <summary>发布前试考/抽题预览：无写库副作用，校验部门权限、题型库存、分值分布与受众人数。</summary>
+    public async Task<Result<QuickPublishDryRunPreview>> PreviewDryRunAsync(QuickPublishRequest req, CancellationToken ct = default)
+    {
+        await currentUser.LoadAsync();
+        if (!currentUser.IsAuthenticated)
+            return Result<QuickPublishDryRunPreview>.Fail("请先登录", "UNAUTHORIZED");
+        if (!currentUser.HasPermission(Permissions.ExamTaskCreate) || !currentUser.HasPermission(Permissions.QuestionRead))
+            return Result<QuickPublishDryRunPreview>.Fail("当前账号缺少发考或题库查看权限", "PERMISSION_DENIED");
+
+        var title = req.ExamTitle?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 200)
+            return Result<QuickPublishDryRunPreview>.Fail("考试名称需为 1–200 个字符", "INVALID_TITLE");
+        if (req.DepartmentId <= 0 || req.BankId <= 0)
+            return Result<QuickPublishDryRunPreview>.Fail("请选择所属部门与题库", "VALIDATION_ERROR");
+        if (!(await scope.EnsureDepartmentAccessAsync(req.DepartmentId, Permissions.ExamTaskCreate)).IsSuccess)
+            return Result<QuickPublishDryRunPreview>.Fail("无权在该部门下发布考试", "OUT_OF_SCOPE");
+
+        var bank = await questions.GetBankAsync(req.BankId);
+        if (bank is null || bank.Status != "Active")
+            return Result<QuickPublishDryRunPreview>.Fail("题库不存在或已归档", "NOT_FOUND");
+        if (!(await scope.EnsureDepartmentAccessAsync(bank.DepartmentId, Permissions.QuestionRead)).IsSuccess)
+            return Result<QuickPublishDryRunPreview>.Fail("无权查看该题库", "OUT_OF_SCOPE");
+
+        var isRandom = string.Equals(req.SelectionMode, "RandomByType", StringComparison.Ordinal);
+        var typeSpecs = new List<(string Type, string Label, int Count, decimal Score)>();
+        if (req.IncludeSingle && req.SingleCount > 0) typeSpecs.Add(("SingleChoice", "单选题", req.SingleCount, req.SingleScore));
+        if (req.IncludeMultiple && req.MultipleCount > 0) typeSpecs.Add(("MultipleChoice", "多选题", req.MultipleCount, req.MultipleScore));
+        if (req.IncludeTrueFalse && req.TrueFalseCount > 0) typeSpecs.Add(("TrueFalse", "判断题", req.TrueFalseCount, req.TrueFalseScore));
+        if (typeSpecs.Count == 0)
+            return Result<QuickPublishDryRunPreview>.Fail("请至少勾选一种题型且题量大于 0", "NO_QUESTIONS_SELECTED");
+
+        var breakdown = new List<string>();
+        decimal totalScore = 0;
+        var totalQuestions = 0;
+        var typeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var spec in typeSpecs)
+        {
+            if (spec.Score is <= 0 or > 9999.99m)
+                return Result<QuickPublishDryRunPreview>.Fail($"{spec.Label}每题分值需大于 0", "INVALID_SCORE");
+            var candidates = await papers.GetCandidatesAsync(new PaperCandidateQuery(req.BankId, null, spec.Type, null, null, 1, spec.Count));
+            if (candidates.Items.Count < spec.Count)
+                return Result<QuickPublishDryRunPreview>.Fail($"{spec.Label}已发布题目不足（需要 {spec.Count} 题，当前仅 {candidates.Items.Count} 题）", "INSUFFICIENT_QUESTIONS");
+            breakdown.Add($"{spec.Label} {spec.Count} 题×{spec.Score:0.##} 分" + (isRandom ? "（随机抽题）" : "（固定题）"));
+            totalQuestions += spec.Count;
+            totalScore += spec.Count * spec.Score;
+            typeCounts[spec.Type] = spec.Count;
+        }
+
+        var department = await uow.Db.Departments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == req.DepartmentId, ct);
+        var path = department?.Path ?? "";
+        var departmentsInScope = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamAssignmentCreate);
+        var audience = from membership in uow.Db.UserDepartments.AsNoTracking()
+                       join user in uow.Db.Users.AsNoTracking() on membership.UserId equals user.Id
+                       join dep in uow.Db.Departments.AsNoTracking() on membership.DepartmentId equals dep.Id
+                       where user.Status == "Active" && dep.Path.StartsWith(path)
+                       select new { user.Id, membership.DepartmentId };
+        if (departmentsInScope is not null)
+            audience = audience.Where(x => departmentsInScope.Contains(x.DepartmentId));
+        var audienceCount = await audience.Select(x => x.Id).Distinct().CountAsync(ct);
+
+        var source = await questionStore.GetPublishedPreviewQuestionsAsync(uow.Db, req.BankId, typeCounts, ct);
+        var previewQuestions = source.Select(x =>
+        {
+            var answer = QuestionAnswerJson.Read(x.AnswerJson, x.Type);
+            var reference = x.Type switch
+            {
+                "TrueFalse" => answer.TrueFalseAnswer ? "正确" : "错误",
+                "MultipleChoice" => string.Join("、", answer.Values),
+                _ => answer.Value
+            };
+            return new QuickPublishPreviewQuestion(x.Type, TypeLabel(x.Type), x.Stem,
+                x.Options.Select(o => new QuickPublishPreviewOption(o.Label, o.Text, o.IsCorrect)).ToArray(),
+                reference, x.Analysis, x.Score);
+        }).ToArray();
+
+        return Result<QuickPublishDryRunPreview>.Ok(new QuickPublishDryRunPreview(
+            req.DepartmentId, department?.Name ?? "—", req.BankId, bank.Name, title,
+            totalQuestions, totalScore, audienceCount, breakdown, previewQuestions,
+            isRandom ? "随机卷为模拟抽题示例，实际试卷每位考生开考时独立生成。" : "固定卷预览按题面顺序抽样展示。"));
+    }
+
+    private static string TypeLabel(string type) => type switch
+    {
+        "SingleChoice" => "单选题", "MultipleChoice" => "多选题", "TrueFalse" => "判断题", _ => type
+    };
+
     public async Task<Result<QuickPublishResult>> ExecuteAsync(QuickPublishRequest req)
     {
         await currentUser.LoadAsync();

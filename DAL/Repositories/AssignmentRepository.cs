@@ -181,6 +181,66 @@ public sealed class AssignmentRepository(IClock clock)
     public Task<string?> GetDepartmentPathAsync(ExamDbContext db, long departmentId)
         => db.Departments.AsNoTracking().Where(x => x.Id == departmentId).Select(x => x.Path).FirstOrDefaultAsync();
 
+    /// <summary>
+    /// 批量补考候选：只读投影，含最新已交卷作答与进行中作答标记；可补考判断由 BLL 依模式完成，避免在 BLL 直接查库。
+    /// </summary>
+    public async Task<IReadOnlyList<BatchRetakeCandidate>> GetBatchRetakeCandidatesAsync(
+        ExamDbContext db, long taskId, IReadOnlyCollection<long>? allowedDeptIds, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var task = await db.ExamTasks.AsNoTracking().FirstOrDefaultAsync(x => x.Id == taskId, ct);
+        if (task is null) return [];
+
+        var query = from a in db.ExamAssignments.AsNoTracking()
+                    where a.TaskId == taskId && a.Status != AssignmentStatus.Revoked
+                    join u in db.Users.AsNoTracking() on a.UserId equals u.Id
+                    join d in db.Departments.AsNoTracking() on a.DepartmentIdSnapshot equals d.Id
+                    let latest = db.ExamAttempts.AsNoTracking()
+                        .Where(x => x.AssignmentId == a.Id && x.VoidedAt == null && x.SubmittedAt != null)
+                        .OrderByDescending(x => x.AttemptNo).ThenByDescending(x => x.Id)
+                        .Select(x => new { x.Status, x.Score, x.MaxScore }).FirstOrDefault()
+                    let inProgress = db.ExamAttempts.AsNoTracking()
+                        .Any(x => x.AssignmentId == a.Id && x.Status == AttemptStatus.InProgress && x.VoidedAt == null)
+                    let granted = db.RetakeGrants.AsNoTracking()
+                        .Where(x => x.AssignmentId == a.Id && (x.ExpiresAt == null || x.ExpiresAt > nowUtc))
+                        .Sum(x => (int?)x.ExtraAttempts) ?? 0
+                    select new { a, u, d, latest, inProgress, granted };
+
+        var allowed = allowedDeptIds?.ToArray();
+        if (allowed is not null) query = query.Where(x => allowed.Contains(x.a.DepartmentIdSnapshot));
+
+        var rows = await query.OrderBy(x => x.d.Name).ThenBy(x => x.u.DisplayName).ThenBy(x => x.a.Id)
+            .ToListAsync(ct);
+        return rows.Select(x => new BatchRetakeCandidate(
+            x.a.Id, x.a.UserId, x.u.DisplayName, x.d.Name, x.a.Status, x.a.AvailableTo,
+            x.a.AttemptsUsed, x.a.InheritedAttemptsUsed, x.granted, task.AttemptLimit,
+            x.latest == null ? null : x.latest.Status, x.latest?.Score, x.latest?.MaxScore, x.inProgress)).ToArray();
+    }
+
+    public Task<List<ExamAssignment>> GetTrackedByIdsAsync(ExamDbContext db, IReadOnlyCollection<long> ids, CancellationToken ct = default)
+        => db.ExamAssignments.Where(x => ids.Contains(x.Id)).ToListAsync(ct);
+
+    /// <summary>补发新成员候选：目标部门子树内、尚无该任务有效分配记录的 Active 用户。</summary>
+    public async Task<IReadOnlyList<SupplementCandidate>> GetSupplementCandidatesAsync(
+        ExamDbContext db, long taskId, string taskDepartmentPath, IReadOnlyCollection<long>? allowedDeptIds, CancellationToken ct = default)
+    {
+        var query = from membership in db.UserDepartments.AsNoTracking()
+                    join user in db.Users.AsNoTracking() on membership.UserId equals user.Id
+                    join department in db.Departments.AsNoTracking() on membership.DepartmentId equals department.Id
+                    where user.Status == "Active" && department.Path.StartsWith(taskDepartmentPath)
+                        && !db.ExamAssignments.AsNoTracking().Any(a => a.TaskId == taskId
+                            && a.UserId == user.Id && a.Status != AssignmentStatus.Revoked)
+                    select new { user.Id, user.DisplayName, user.Username, DepartmentId = department.Id, DepartmentName = department.Name, membership.IsPrimary };
+
+        var allowed = allowedDeptIds?.ToArray();
+        if (allowed is not null) query = query.Where(x => allowed.Contains(x.DepartmentId));
+
+        var rows = await query.OrderBy(x => x.DepartmentName).ThenByDescending(x => x.IsPrimary)
+            .ThenBy(x => x.DisplayName).ThenBy(x => x.Id).ToListAsync(ct);
+        var seen = new HashSet<long>();
+        return rows.Where(x => seen.Add(x.Id))
+            .Select(x => new SupplementCandidate(x.Id, x.DisplayName, x.Username, x.DepartmentId, x.DepartmentName)).ToArray();
+    }
+
     /// <summary>窗口同步扫描候选；状态迁移判断与落库由 BLL 完成。</summary>
     public async Task<IReadOnlyList<AssignmentSyncCandidate>> GetSyncCandidatesAsync(ExamDbContext db, int limit)
         => await db.ExamAssignments.AsNoTracking()
@@ -296,3 +356,11 @@ public sealed record AssignmentTargetUser(long UserId, string DisplayName, long 
 
 public sealed record AssignmentSyncCandidate(long Id, long RowVersion, string Status,
     DateTime AvailableFrom, DateTime AvailableTo, long TaskId, string TaskStatus);
+
+public sealed record BatchRetakeCandidate(
+    long AssignmentId, long UserId, string DisplayName, string DepartmentName, string Status,
+    DateTime AvailableTo, int AttemptsUsed, int InheritedAttemptsUsed, int GrantedAttempts,
+    int TaskAttemptLimit, string? LatestAttemptStatus, decimal? LatestScore, decimal? LatestMaxScore,
+    bool HasInProgressAttempt);
+
+public sealed record SupplementCandidate(long UserId, string DisplayName, string Username, long DepartmentId, string DepartmentName);

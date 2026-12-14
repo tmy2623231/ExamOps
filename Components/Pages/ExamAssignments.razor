@@ -18,6 +18,7 @@
         <div class="field"><label for="assignment-keyword">搜索考生</label><input id="assignment-keyword" class="input" type="search" value="@_keyword" @oninput="OnKeywordInput" placeholder="姓名或账号" autocomplete="off" /></div>
         <div class="field"><label for="assignment-task">考试任务</label><select id="assignment-task" class="select" @bind="_taskFilter" @bind:after="FiltersChangedAsync"><option value="">全部任务</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title (@task.Code)</option> }</select></div>
         <div class="field"><label for="assignment-status">安排状态</label><select id="assignment-status" class="select" @bind="_status" @bind:after="FiltersChangedAsync"><option value="">全部状态</option><option value="Pending">待生效</option><option value="Available">可考试</option><option value="InProgress">考试中</option><option value="Submitted">已交卷</option><option value="Graded">已阅卷</option><option value="Closed">已结束</option><option value="Expired">已过期</option><option value="Revoked">已撤回</option></select></div>
+        <AuthorizeView Policy="@Permissions.ExamAssignmentGrantRetake"><button type="button" class="btn btn-primary" @onclick="OpenBatch"><Icon Name="plus" />批量发放补考</button></AuthorizeView>
         <button type="button" class="btn btn-secondary" @onclick="ClearAsync"><Icon Name="refresh" />重置</button>
     </section>
 
@@ -65,6 +66,7 @@
     <ChildContent>
         <p class="exam-confirm-copy">确认撤回 @_pending?.DisplayName 在“@_pending?.TaskTitle”中的考试安排？该操作不能撤销。</p>
         <div class="field"><label for="assignment-revoke-reason">撤回原因</label><textarea id="assignment-revoke-reason" class="textarea" rows="3" @bind="_reason" @bind:after="ResetMutationMetadata" minlength="10" maxlength="1000" required></textarea><span class="field-hint">至少 10 个字符，将写入审计日志。</span></div>
+        <div class="quick-reason-chips"><span class="field-hint">快捷理由（一键填入规范原因）：</span>@foreach (var reason in QuickReasons) { <button type="button" class="btn btn-ghost btn-sm" @onclick="() => ApplyReason(reason)">@reason</button> }</div>
         <div class="field"><label for="assignment-revoke-policy">进行中答卷处理</label><select id="assignment-revoke-policy" class="select" @bind="_policy" @bind:after="ResetMutationMetadata"><option value="KeepScore">保留已保存答案与成绩</option><option value="VoidScore">保留答卷，但成绩计 0 分</option><option value="ForceSubmit">立即按当前答案交卷并阅卷</option><option value="VoidAttempt">作废进行中的答卷</option></select></div>
         @if (!string.IsNullOrWhiteSpace(_error)) { <Alert Kind="danger" Message="@_error" /> }
     </ChildContent>
@@ -77,9 +79,36 @@
         <div class="field"><label for="retake-count">追加次数</label><input id="retake-count" class="input" type="number" min="1" max="100" step="1" value="@_extraAttempts" @onchange="ChangeExtraAttempts" required /></div>
         <div class="field"><label for="retake-expiry">授权有效期（可选）</label><input id="retake-expiry" class="input" type="datetime-local" value="@_expiresAt" @onchange="ChangeExpiry" /><span class="field-hint">留空表示长期有效；到期后不再增加可考试次数。</span></div>
         <div class="field"><label for="retake-reason">授权原因</label><textarea id="retake-reason" class="textarea" rows="3" @bind="_reason" @bind:after="ResetMutationMetadata" minlength="10" maxlength="1000" required></textarea><span class="field-hint">请填写至少 10 个字符，便于审计与复核。</span></div>
+        <div class="quick-reason-chips"><span class="field-hint">快捷理由（一键填入规范原因）：</span>@foreach (var reason in QuickReasons) { <button type="button" class="btn btn-ghost btn-sm" @onclick="() => ApplyReason(reason)">@reason</button> }</div>
         @if (!string.IsNullOrWhiteSpace(_error)) { <Alert Kind="danger" Message="@_error" /> }
     </ChildContent>
     <FooterContent><button type="button" class="btn btn-secondary" disabled="@_busy" @onclick="CloseRetake">取消</button><button type="button" class="btn btn-primary" disabled="@_busy" @onclick="GrantAsync">确认授权</button></FooterContent>
+</Modal>
+
+<Modal IsOpen="_batchOpen" Title="批量发放补考" Wide="true" OnClose="CloseBatch">
+    <ChildContent>
+        <p class="exam-confirm-copy">按任务批量筛选符合条件的考生，在同一事务内追加考试次数、重新开放作答并写入审计。终态安排会被自动跳过。</p>
+        <div class="form-grid">
+            <div class="field"><label for="batch-task">考试任务</label><select id="batch-task" class="select" @bind="_batchTaskId" @bind:after="ResetBatchPreview"><option value="0">请选择任务</option>@foreach (var task in _tasks) { <option value="@task.Id">@task.Title (@task.Code)</option> }</select></div>
+            <div class="field"><label for="batch-mode">补考范围</label><select id="batch-mode" class="select" @bind="_batchMode" @bind:after="ResetBatchPreview"><option value="ExpiredOrFailed">未参考已过期 + 已交卷未及格</option><option value="ExpiredOnly">未参考已过期</option><option value="FailedOnly">已交卷未及格</option></select></div>
+            <div class="field"><label for="batch-attempts">追加次数（1–5）</label><input id="batch-attempts" class="input" type="number" min="1" max="5" step="1" @bind="_batchExtraAttempts" /></div>
+            <div class="field"><label for="batch-to">新截止时间（可选）</label><input id="batch-to" class="input" type="datetime-local" value="@_batchAvailableToText" @onchange="e => _batchAvailableToText = e.Value?.ToString() ?? string.Empty" /><span class="field-hint">留空沿用原安排截止时间；填写后须晚于任务开放时间。</span></div>
+            <div class="field field-full"><label for="batch-reason">审计原因（至少 10 字）</label><textarea id="batch-reason" class="textarea" rows="2" @bind="_batchReason" minlength="10" maxlength="1000"></textarea></div>
+        </div>
+        <div class="quick-reason-chips"><span class="field-hint">一键填充规范理由：</span>@foreach (var reason in QuickReasons) { <button type="button" class="btn btn-ghost btn-sm" @onclick="() => ApplyBatchReason(reason)">@reason</button> }</div>
+        @if (!string.IsNullOrWhiteSpace(_batchError)) { <Alert Kind="danger" Message="@_batchError" /> }
+        <div class="exam-actions"><button type="button" class="btn btn-secondary btn-sm" disabled="@(_batchBusy || _batchTaskId <= 0)" @onclick="PreviewBatchAsync">生成预览</button></div>
+        @if (_batchPreview is { } preview)
+        {
+            <dl class="exam-card__facts">
+                <div><dt>符合条件</dt><dd>@preview.EligibleCount 人</dd></div>
+                <div><dt>跳过</dt><dd>@preview.SkippedCount 人</dd></div>
+            </dl>
+            @if (preview.SampleUsers.Count > 0) { <p class="field-hint">示例：@string.Join("、", preview.SampleUsers)</p> }
+            @if (preview.SkipReasons.Count > 0) { <p class="field-hint">跳过原因：@string.Join("；", preview.SkipReasons)</p> }
+        }
+    </ChildContent>
+    <FooterContent><button type="button" class="btn btn-secondary" disabled="@_batchBusy" @onclick="CloseBatch">取消</button><button type="button" class="btn btn-primary" disabled="@(_batchBusy || _batchPreview is null || _batchPreview.EligibleCount == 0)" @onclick="GrantBatchAsync">确认批量发放</button></FooterContent>
 </Modal>
 
 @code {
@@ -111,6 +140,23 @@
     private string? _message;
     private string _messageKind = "info";
     private ApiAuditMetadata? _mutationMetadata;
+
+    private static readonly string[] QuickReasons =
+    [
+        "网络异常中断，统一安排补考",
+        "一线值班冲突，集中重开考核",
+        "首次未达标，统一安排重考",
+        "考务调整，统一重开考核"
+    ];
+    private bool _batchOpen;
+    private bool _batchBusy;
+    private long _batchTaskId;
+    private string _batchMode = BatchRetakeModes.ExpiredOrFailed;
+    private int _batchExtraAttempts = 1;
+    private string _batchAvailableToText = "";
+    private string _batchReason = "";
+    private string? _batchError;
+    private BatchRetakePreview? _batchPreview;
 
     protected override async Task OnInitializedAsync()
     {
@@ -173,6 +219,59 @@
     }
     private void CloseRetake() { if (!_busy) _retakeOpen = false; }
     private void ResetMutationMetadata() => _mutationMetadata = null;
+    private void ApplyReason(string reason) { _reason = reason; ResetMutationMetadata(); }
+    private void OpenBatch()
+    {
+        if (_busy) return;
+        _batchOpen = true; _batchBusy = false; _batchError = null; _batchPreview = null;
+        _batchTaskId = long.TryParse(_taskFilter, out var parsed) && parsed > 0 ? parsed : 0;
+        _batchMode = BatchRetakeModes.ExpiredOrFailed; _batchExtraAttempts = 1;
+        _batchAvailableToText = ""; _batchReason = "";
+    }
+    private void CloseBatch() { if (!_batchBusy) _batchOpen = false; }
+    private void ResetBatchPreview() { _batchPreview = null; _batchError = null; }
+    private void ApplyBatchReason(string reason) { _batchReason = reason; }
+
+    private async Task PreviewBatchAsync()
+    {
+        if (_batchBusy || _batchTaskId <= 0) return;
+        _batchBusy = true; _batchError = null; _batchPreview = null;
+        try
+        {
+            var result = await Service.PreviewBatchRetakeAsync(new PreviewBatchRetakeInput(_batchTaskId, _batchMode));
+            if (!result.IsSuccess || result.Value is null) { _batchError = result.Error ?? "预览失败，请稍后重试。"; return; }
+            _batchPreview = result.Value;
+        }
+        catch (Exception ex) { Logger.LogError(ex, "批量补考预览失败"); _batchError = "预览失败，请稍后重试。"; }
+        finally { _batchBusy = false; }
+    }
+
+    private async Task GrantBatchAsync()
+    {
+        if (_batchBusy || _batchPreview is null || _batchPreview.EligibleCount == 0) return;
+        if (_batchExtraAttempts is < 1 or > 5) { _batchError = "追加次数需为 1–5。"; return; }
+        if (_batchReason.Trim().Length < 10) { _batchError = "批量补考原因至少需要 10 个字符。"; return; }
+        DateTime? availableTo = null;
+        if (!string.IsNullOrWhiteSpace(_batchAvailableToText))
+        {
+            if (!DateTime.TryParseExact(_batchAvailableToText, "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var local))
+            { _batchError = "请填写有效的新截止时间。"; return; }
+            availableTo = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        }
+        _batchBusy = true; _batchError = null;
+        try
+        {
+            var result = await Service.BatchGrantRetakeAsync(new GrantBatchRetakeInput(_batchTaskId, _batchMode, _batchExtraAttempts, availableTo, _batchReason.Trim()));
+            if (!result.IsSuccess || result.Value is null) { _batchError = result.Error ?? "批量发放失败。"; return; }
+            _batchOpen = false; _batchPreview = null;
+            _message = $"已批量发放补考：成功 {result.Value.GrantedCount} 人，跳过 {result.Value.SkippedCount} 人。";
+            _messageKind = "success";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "批量发放补考失败"); _batchError = "批量发放失败，请稍后重试。"; }
+        finally { _batchBusy = false; }
+    }
+
     private void ChangeExtraAttempts(ChangeEventArgs args) { _extraAttempts = int.TryParse(args.Value?.ToString(), out var count) ? count : 0; _mutationMetadata = null; }
     private void ChangeExpiry(ChangeEventArgs args) { _expiresAt = args.Value?.ToString(); _mutationMetadata = null; }
 

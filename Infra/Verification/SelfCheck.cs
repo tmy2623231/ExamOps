@@ -1,7 +1,10 @@
+using System.IO.Compression;
 using System.Net;
 using System.Security.Claims;
 using ExamOps.BLL;
 using ExamOps.Infra;
+using ExamOps.Infra.Export;
+using ExamOps.Infra.Import;
 using ExamOps.Infra.Auth;
 using ExamOps.Infra.Background;
 using ExamOps.Infra.Logging;
@@ -57,6 +60,7 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         CheckDefaultCredentialsAndSecretValidator();
         CheckDashboardWorkflow();
         CheckR10Features();
+        CheckR10LazyAdminFeatures();
         Console.WriteLine($"Self-check passed: {_checks} assertions.");
     }
 
@@ -461,6 +465,135 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
                 && urge.Contains("尚有 2 人未开始参考") && urge.Contains("张三(教研室)、李四(教研室)")
                 && urge.Contains("https://exam.example.com/exams/my?taskId=7"),
             "urge message carries exam title, deadline, direct link and the full not-started list");
+    }
+
+    private void CheckR10LazyAdminFeatures()
+    {
+        Check(BatchRetakeModes.All.Length == 3
+                && BatchRetakeModes.All.Contains(BatchRetakeModes.ExpiredOnly, StringComparer.Ordinal)
+                && BatchRetakeModes.All.Contains(BatchRetakeModes.FailedOnly, StringComparer.Ordinal)
+                && BatchRetakeModes.All.Contains(BatchRetakeModes.ExpiredOrFailed, StringComparer.Ordinal),
+            "batch retake modes expose exactly three stable constants");
+
+        const string pasted = """
+            1. [单选] 下列哪项属于正确的安全操作？
+            A. 擅自绕过审批流程
+            B. 按规程执行双人复核
+            C. 将账号告知同事
+            答案：B
+            分值：5
+            难度：中
+            标签：安全,操作规范
+            解析：双人复核降低误操作风险。
+
+            2. 值班冲突可申请统一重考。
+            答案：对
+
+            3. [多选] 应急演练前应完成哪些准备？
+            A. 确认演练范围
+            B. 通知参与人员
+            C. 准备应急物资
+            答案：ABC
+            分值：2.5
+            """;
+
+        var parsed = TextQuestionParser.Parse(pasted);
+        Check(parsed.IsSuccess && parsed.Rows.Count == 3, "text parser splits three blocks by blank lines and question numbers");
+        Check(parsed.Rows[0].Type == "SingleChoice" && parsed.Rows[0].AnswerValues.SequenceEqual(["B"])
+                && parsed.Rows[0].DefaultScore == 5m && parsed.Rows[0].Difficulty == "Medium"
+                && parsed.Rows[0].ExternalCode == "TXT-001",
+            "text parser keeps single-choice answer, explicit score/difficulty and auto code");
+        Check(parsed.Rows[1].Type == "TrueFalse" && parsed.Rows[1].TrueFalseAnswer
+                && parsed.Rows[1].DefaultScore == 5m && parsed.Rows[1].Difficulty == "Medium"
+                && parsed.Rows[1].ExternalCode == "TXT-002",
+            "text parser infers judgment type, answer and defaults");
+        Check(parsed.Rows[2].Type == "MultipleChoice" && parsed.Rows[2].AnswerValues.SequenceEqual(["A", "B", "C"])
+                && parsed.Rows[2].DefaultScore == 2.5m && parsed.Rows[2].ExternalCode == "TXT-003",
+            "text parser splits concatenated multi-answer letters into A,B,C");
+        Check(parsed.Errors.Count == 0 && parsed.Rows.All(row => row.Errors.Count == 0),
+            "well-formed pasted text has no block or row errors");
+        var invalid = TextQuestionParser.Parse("1. [单选] 只有题干\n答案：Z");
+        Check(invalid.Rows[0].Errors.Any(error => error.Contains("正确答案", StringComparison.Ordinal)),
+            "text parser surfaces invalid answer as a row error");
+
+        // R10 Stage 2 L0 预检回归：答案边界不得静默兜底或截断。
+        var sixOption = TextQuestionParser.Parse("""
+            1. [单选] 下列哪一项是第六个选项？
+            A. 甲
+            B. 乙
+            C. 丙
+            D. 丁
+            E. 戊
+            F. 己
+            答案：F
+            """);
+        Check(sixOption.Rows[0].Type == "SingleChoice" && sixOption.Rows[0].AnswerValues.SequenceEqual(["F"])
+                && sixOption.Errors.Count == 0 && sixOption.Rows[0].Errors.Count == 0,
+            "text parser keeps letter F as single-choice answer for six-option question");
+
+        var missingJudgmentAnswer = TextQuestionParser.Parse("1. [判断] 这是一道缺少答案的判断题。");
+        Check(missingJudgmentAnswer.Rows[0].Type == "TrueFalse"
+                && missingJudgmentAnswer.Rows[0].Errors.Count > 0 && missingJudgmentAnswer.Errors.Count > 0,
+            "text parser reports error when judgment answer is missing instead of defaulting to 正确");
+
+        var multiLetterSingle = TextQuestionParser.Parse("1. [单选] 多字母单选。\nA. 甲\nB. 乙\n答案：AB");
+        Check(multiLetterSingle.Rows[0].Type == "SingleChoice"
+                && multiLetterSingle.Rows[0].Errors.Count > 0 && multiLetterSingle.Errors.Count > 0,
+            "text parser reports error for multi-letter single-choice answer instead of truncating to A");
+
+        using var workbook = TextQuestionParser.BuildXlsxFromParsedRows(parsed.Rows);
+        var roundTrip = XlsxQuestionParser.Parse(workbook);
+        Check(roundTrip.IsSuccess && roundTrip.Rows.Count == 3 && roundTrip.Rows.All(row => row.Errors.Count == 0),
+            "generated xlsx passes XlsxQuestionParser with no row errors");
+        workbook.Position = 0;
+        using (var archive = new ZipArchive(workbook, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            var sheet = archive.GetEntry("xl/worksheets/sheet1.xml");
+            var book = archive.GetEntry("xl/workbook.xml");
+            Check(sheet is not null && book is not null, "generated xlsx has worksheet and workbook parts");
+            using var reader = new StreamReader(book!.Open());
+            var bookXml = reader.ReadToEnd();
+            using var relReader = new StreamReader(archive.GetEntry("xl/_rels/workbook.xml.rels")!.Open());
+            var relXml = relReader.ReadToEnd();
+            Check(bookXml.Contains("name=\"题目\"") && relXml.Contains("worksheets/sheet1.xml"),
+                "generated xlsx first sheet is named 题目 and maps to sheet1.xml");
+            using var sheetReader = new StreamReader(sheet!.Open());
+            Check(sheetReader.ReadToEnd().Contains("TXT-001"), "generated xlsx carries parsed rows");
+        }
+
+        var packTable = new ReportTable("校验", clock.UtcNow,
+            [new ReportColumn("text", "文本"), new ReportColumn("number", "数值", ReportColumnKind.Integer)],
+            [new ReportRow(new Dictionary<string, object?> { ["text"] = "=1+1", ["number"] = 7 })]);
+        var pack = ReportFileWriter.WriteMultiSheetXlsx(
+        [
+            ("总览/与:排行", packTable), ("未参考人员名单", packTable),
+            ("高频错题Top", packTable), ("成绩明细", packTable)
+        ]);
+        using var packStream = new MemoryStream(pack);
+        using (var archive = new ZipArchive(packStream, ZipArchiveMode.Read))
+        {
+            Check(archive.Entries.Count(entry => entry.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal)) == 4,
+                "multi-sheet writer emits four worksheet parts");
+            using var bookReader = new StreamReader(archive.GetEntry("xl/workbook.xml")!.Open());
+            var bookXml = bookReader.ReadToEnd();
+            Check(bookXml.Contains("name=\"总览与排行\"") && bookXml.Contains("name=\"成绩明细\""),
+                "sheet names are sanitized and deduplicated");
+            using var sheetReader = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            var sheetXml = sheetReader.ReadToEnd();
+            Check(sheetXml.Contains("'=1+1"), "formula-leading string is prefixed for injection safety");
+            Check(sheetXml.Contains("<v>7</v>"), "numeric cell stays numeric in multi-sheet writer");
+        }
+
+        for (var attempt = 0; attempt < 12; attempt++)
+        {
+            var password = UserService.GenerateTemporaryPassword();
+            Check(password.Length == 14, "temporary password is 14 chars");
+            Check(password.Any(char.IsUpper) && password.Any(char.IsLower)
+                    && password.Any(char.IsDigit) && password.Any(character => !char.IsLetterOrDigit(character)),
+                "temporary password has upper, lower, digit and special char");
+            Check(!password.Any(character => character is '0' or 'O' or 'o' or '1' or 'l' or 'I'),
+                "temporary password excludes confusing characters");
+        }
     }
 
     private static bool ThrowsInvalidOperation(Action action)

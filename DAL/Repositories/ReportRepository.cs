@@ -108,6 +108,28 @@ public sealed class ReportRepository
             x.DepartmentName, x.AttemptId, x.FinalScore, x.MaxScore, x.Passed)).ToListAsync();
     }
 
+    /// <summary>未参考人员：任务内未撤回且尚无任何非作废作答的安排，受部门数据范围约束。</summary>
+    public async Task<IReadOnlyList<UnstartedExamineeRow>> GetUnstartedExamineesAsync(
+        ExamDbContext db, long taskId, IReadOnlyCollection<long>? allowedDeptIds, CancellationToken ct = default)
+    {
+        var query = from assignment in db.ExamAssignments.AsNoTracking()
+                    where assignment.TaskId == taskId && assignment.Status != "Revoked"
+                        && !db.ExamAttempts.AsNoTracking().Any(x => x.AssignmentId == assignment.Id && x.VoidedAt == null)
+                    join user in db.Users.AsNoTracking() on assignment.UserId equals user.Id
+                    join department in db.Departments.AsNoTracking() on assignment.DepartmentIdSnapshot equals department.Id
+                    select new
+                    {
+                        assignment.Id, assignment.UserId, user.DisplayName, user.Username,
+                        DepartmentName = department.Name, assignment.Status, assignment.AvailableTo,
+                        assignment.DepartmentIdSnapshot
+                    };
+        var allowed = allowedDeptIds?.ToArray();
+        if (allowed is not null) query = query.Where(x => allowed.Contains(x.DepartmentIdSnapshot));
+        return await query.OrderBy(x => x.DepartmentName).ThenBy(x => x.DisplayName).ThenBy(x => x.Id)
+            .Select(x => new UnstartedExamineeRow(x.Id, x.UserId, x.DisplayName, x.Username,
+                x.DepartmentName, x.Status, x.AvailableTo)).ToListAsync(ct);
+    }
+
     public async Task<List<QuestionAttemptRow>> GetQuestionAttemptsAsync(ExamDbContext db,
         IReadOnlyList<long> taskIds, int limit)
     {
@@ -188,6 +210,8 @@ public sealed record PublishedSnapshot(ResultRelease Release, IReadOnlyList<Resu
 public sealed record PublishedItemRow(long TaskId, string TaskTitle, string TaskCode, long ReleaseId, int ReleaseNo,
     DateTime PublishedAt, long AssignmentId, long UserId, string? UserName, long DepartmentId, string? DepartmentName,
     long? AttemptId, decimal? FinalScore, decimal? MaxScore, bool? Passed);
+public sealed record UnstartedExamineeRow(long AssignmentId, long UserId, string DisplayName, string Username,
+    string DepartmentName, string AssignmentStatus, DateTime AvailableTo);
 public sealed record QuestionAttemptRow(long AttemptId, string PaperSnapshotJson);
 public sealed record QuestionAnswerRow(long AttemptId, long QuestionVersionId, decimal Score, decimal MaxScore, string GradingStatus, bool HasAnswer);
 public sealed record QuestionMetaRow(long VersionId, long QuestionId, string? ExternalCode, string Type, string Stem);

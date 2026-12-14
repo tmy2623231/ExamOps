@@ -121,7 +121,7 @@ else
                         </select>
                     </div>
 
-                    @if (_banks.Count == 0 && _canCreateBank)
+                    @if (_canCreateBank)
                     {
                         <details class="qp-inline-bank">
                             <summary>快速新建题库</summary>
@@ -301,6 +301,11 @@ else
                 <section class="qp-pane stagger-in" aria-label="预览发布信息">
                     <h3>第 4 步：核对发布信息，确认后一键发布 <InfoTip Text="确认以下配置无误后点击“确认并一键发布”，系统将在单一事务内完成建卷、发卷、建任务、发布与下发。" Label="第 4 步说明" /></h3>
 
+                    <div class="qp-upload-box">
+                        <div><strong>发布前先试考一看</strong> <InfoTip Text="按当前抽题规则抽样预览模拟卷，支持模拟答题或核对答案；不产生真实作答记录。" Label="试考预览说明" /></div>
+                        <div class="qp-upload-actions"><button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || _previewBusy)" @onclick="OpenDryRunAsync">试考 / 抽题预览</button></div>
+                    </div>
+
                     <dl class="qp-summary-grid">
                         <div><dt>考试名称</dt><dd>@_examTitle</dd></div>
                         <div><dt>所属部门</dt><dd>@SelectedDepartmentName</dd></div>
@@ -331,6 +336,57 @@ else
     </div>
 }
 
+<Modal IsOpen="_previewOpen" Title="试考 / 抽题预览" Wide="true" OnClose="CloseDryRun">
+    <ChildContent>
+        @if (!string.IsNullOrWhiteSpace(_previewError)) { <Alert Kind="danger" Message="@_previewError" /> }
+        @if (_previewBusy)
+        {
+            <div class="loading-state compact" role="status"><span class="spinner" aria-hidden="true"></span>正在生成模拟卷…</div>
+        }
+        else if (_dryRunPreview is { } preview)
+        {
+            <dl class="qp-summary-grid">
+                <div><dt>考试名称</dt><dd>@preview.ExamTitle</dd></div>
+                <div><dt>题库 / 部门</dt><dd>@preview.BankName · @preview.DepartmentName</dd></div>
+                <div><dt>抽题 / 总分</dt><dd>@preview.TotalQuestionCount 题 · @preview.TotalScore.ToString("0.##") 分</dd></div>
+                <div><dt>预计受众</dt><dd>@preview.AudienceCount 人</dd></div>
+            </dl>
+            @if (preview.TypeBreakdown.Count > 0) { <p class="field-hint">@string.Join("；", preview.TypeBreakdown)</p> }
+            @if (!string.IsNullOrWhiteSpace(preview.Note)) { <Alert Kind="info" Message="@preview.Note" /> }
+            <div class="qp-preview-toggle" role="group" aria-label="预览模式">
+                <button type="button" class="btn btn-sm @(_previewShowAnswers ? "btn-secondary" : "btn-primary")" @onclick="() => _previewShowAnswers = false">模拟答题试做体验</button>
+                <button type="button" class="btn btn-sm @(_previewShowAnswers ? "btn-primary" : "btn-secondary")" @onclick="() => _previewShowAnswers = true">查看答案核对</button>
+            </div>
+            @if (preview.Questions.Count == 0)
+            {
+                <EmptyState Title="暂无可预览题目" Description="题库中没有足够的已发布题目用于抽样。" IconName="paper" />
+            }
+            else
+            {
+                <ol class="qp-preview-questions">
+                    @foreach (var question in preview.Questions)
+                    {
+                        <li>
+                            <p><span class="badge badge-info">@question.TypeLabel</span> @question.Stem <small>（@question.Score.ToString("0.##") 分）</small></p>
+                            <ul class="qp-preview-options">
+                                @foreach (var option in question.Options)
+                                {
+                                    <li class="@(_previewShowAnswers && option.IsCorrect ? "is-correct" : null)">@option.Label. @option.Text</li>
+                                }
+                            </ul>
+                            @if (_previewShowAnswers)
+                            {
+                                <p class="field-hint">参考答案：@question.ReferenceAnswer @if (!string.IsNullOrWhiteSpace(question.Analysis)) { <span>· 解析：@question.Analysis</span> }</p>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        }
+    </ChildContent>
+    <FooterContent><button type="button" class="btn btn-primary" @onclick="CloseDryRun">关闭</button></FooterContent>
+</Modal>
+
 @code {
     private static readonly string[] StepLabels = ["选/传题库", "勾选出题", "时间与对象", "预览发布"];
     private static readonly string[] DateFormats = ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss"];
@@ -350,6 +406,11 @@ else
     private bool _busy;
     private bool _uploading;
     private bool _shareOpen;
+    private bool _previewOpen;
+    private bool _previewBusy;
+    private bool _previewShowAnswers;
+    private string? _previewError;
+    private QuickPublishDryRunPreview? _dryRunPreview;
     private bool _canImport;
     private bool _canCreateBank;
     private bool _canPublishQuestions;
@@ -595,6 +656,31 @@ else
                 return $"及格分需在 0–{PlannedTotalScore:0.##} 之间。";
         }
         return null;
+    }
+
+    private void CloseDryRun() { if (!_previewBusy) { _previewOpen = false; _dryRunPreview = null; } }
+
+    private async Task OpenDryRunAsync()
+    {
+        if (_busy || _previewBusy) return;
+        if (!TryParseLocal(_availableFromText, out var from) || !TryParseLocal(_availableToText, out var to))
+        { _error = "请先填写完整的开放时间与结束时间。"; return; }
+        _previewOpen = true; _previewBusy = true; _previewError = null; _dryRunPreview = null; _previewShowAnswers = false;
+        try
+        {
+            var request = new QuickPublishRequest(
+                _departmentId, _bankId, _examTitle.Trim(), null, _selectionMode,
+                _includeSingle, _singleCount, _singleScore,
+                _includeMultiple, _multipleCount, _multipleScore,
+                _includeTrueFalse, _trueFalseCount, _trueFalseScore,
+                from, to, _durationMinutes, _attemptLimit, _passScore, _resultReleasePolicy,
+                _assignWholeDepartment, _includeDescendants);
+            var result = await QuickPublishSvc.PreviewDryRunAsync(request);
+            if (!result.IsSuccess || result.Value is null) { _previewError = result.Error ?? "试考预览失败。"; return; }
+            _dryRunPreview = result.Value;
+        }
+        catch (Exception ex) { Logger.LogError(ex, "极速发考试考预览失败"); _previewError = "试考预览失败，请稍后重试。"; }
+        finally { _previewBusy = false; }
     }
 
     private async Task ConfirmPublishAsync()

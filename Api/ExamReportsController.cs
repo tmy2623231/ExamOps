@@ -51,6 +51,16 @@ public sealed class ExamReportsController(
         return ToActionResult(await reports.ExportAsync(taskId, input, api.Value));
     }
 
+    [HttpPost("reports/tasks/{taskId:long}/export-pack")]
+    public async Task<IActionResult> ExportPack(long taskId)
+    {
+        var api = await MetadataAsync(Permissions.ReportExport, true,
+            "/api/v1/reports/tasks/{taskId}/export-pack", new { taskId });
+        if (api.Error is not null) return api.Error;
+        if (await ReplayAsync<ExportReportOutput>(api.Value) is { } replay) return replay;
+        return ToActionResult(await reports.ExportReportPackAsync(taskId, HttpContext.RequestAborted, api.Value));
+    }
+
     [HttpGet("reports/exports/{exportId:long}")]
     public async Task<IActionResult> Download(long exportId)
     {

@@ -204,6 +204,34 @@ docker compose up -d
 curl -fsS http://127.0.0.1:${EXAMOPS_PORT:-5080}/health/ready
 ```
 
+### 3. 定时自动备份与轮转（脚本方式，无备份 sidecar 容器）
+
+仓库提供 `scripts/backup-pg.ps1`（Windows PowerShell 5.1）与 `scripts/backup-pg.sh`（POSIX/bash）。两者使用 `pg_dump -Fc -Z 6` 生成自定义压缩归档，先写 `.tmp`、校验非空后原子重命名为 `.dump`，并按 `RetentionDays`（默认 14）与 `MaxBackups`（默认 30）轮转，保底保留最近 `MaxBackups` 份。**认证仅通过 `PGPASSWORD` 环境变量或 `~/.pgpass` 提供，脚本不保存真实口令或内网地址。** 方案不包含后台备份 sidecar 容器，由宿主机调度器触发。
+
+- **Windows 任务计划程序**：新建基本任务，操作选择 `powershell.exe`，参数：
+  ```powershell
+  -NoProfile -ExecutionPolicy Bypass -File "C:\srv\ExamOps\scripts\backup-pg.ps1" -BackupDir "C:\srv\ExamOps\Data\backup" -PgHost 127.0.0.1 -Port 5432 -Database examops_db -Username postgres
+  ```
+  任务运行账户需能读取 `PGPASSWORD`（建议机器级环境变量或受控凭据），无需把口令写进任务参数；`pg_dump` 需使用具备表与序列读取权限的角色（如 `postgres` 或专用只读备份角色，最小权限应用角色 `examops_app` 无权导出序列）。
+- **Linux cron**：`crontab -e` 添加每日 02:00 执行：
+  ```cron
+  0 2 * * * PGPASSWORD="$(cat /etc/examops/pgpass)" /usr/bin/env bash /srv/ExamOps/scripts/backup-pg.sh >> /srv/ExamOps/Data/logs/backup-cron.log 2>&1
+  ```
+- **systemd timer**：`examops-backup.service` 中 `ExecStart=/srv/ExamOps/scripts/backup-pg.sh`，配套 `examops-backup.timer` 设置 `OnCalendar=*-*-* 02:00:00` 与 `Persistent=true`，`systemctl enable --now examops-backup.timer`。
+- **隔离容器（如临时 5434 库）**：设置 `-ContainerName examops-pg-temp`（Windows）或 `EXAMOPS_PG_CONTAINER=examops-pg-temp`（bash），脚本改用 `docker exec pg_dump` + `docker cp` 取回归档，避免宿主机未安装 `pg_dump`。
+
+恢复演练（用生成的 `.dump` 做一次空库还原，确认备份有效）：
+
+```bash
+# 在 postgres 容器内还原到临时库 examops_restore_test
+docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" examops_restore_test'
+docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d examops_restore_test --no-owner --no-privileges' < Data/backup/<时间戳>.dump
+# 校验关键表与 schema 版本
+docker compose exec -T postgres psql -U "$POSTGRES_USER" -d examops_restore_test -c "select schema_version from schema_meta;"
+# 演练后清理临时库
+docker compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" examops_restore_test'
+```
+
 ---
 
 ## 五、`0.0.0.0:端口` 监听、手机扫码与 Nginx 反向代理

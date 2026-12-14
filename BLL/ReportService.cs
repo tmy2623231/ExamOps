@@ -196,7 +196,7 @@ public sealed class ReportService(
                 db.ReportExports.Add(entity);
                 await db.SaveChangesAsync();
                 result = new(entity.Id, fileName, format == "CSV" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    $"/api/reports/exports/{entity.Id}", entity.ExpiresAt, entity.RowCount);
+                    $"/api/v1/reports/exports/{entity.Id}", entity.ExpiresAt, entity.RowCount);
                 var key = string.IsNullOrWhiteSpace(api?.IdempotencyKey) ? $"report-export:{actorId}:{Guid.NewGuid():N}" : api.IdempotencyKey;
                 await audit.WriteAsync(db, clock, idempotency.BuildAuditContext(api, result), "report.export", "ReportExport", entity.Id,
                     after: new { entity.TaskId, entity.ReportType, entity.Format, entity.RowCount, entity.FileKey, entity.ExpiresAt },
@@ -218,6 +218,147 @@ public sealed class ReportService(
         }
         if (reused) storage.DeleteExport(stored.RelativePath);
         return Result<ExportReportOutput>.Ok(result!);
+    }
+
+    /// <summary>
+    /// 导出 4-Sheet 领导汇报包。零 Schema 变更：ReportType 固定写 Summary，并在 FilterJson 标记 pack 与工作表清单。
+    /// </summary>
+    public async Task<Result<ExportReportOutput>> ExportReportPackAsync(long taskId, CancellationToken ct = default,
+        ApiAuditMetadata? api = null)
+    {
+        var access = await RequireTaskAsync(taskId, Permissions.ReportExport);
+        if (!access.IsSuccess) return Result<ExportReportOutput>.Fail(access.Error!, access.Code);
+        var task = access.Value!;
+        if (currentUser.Id is not { } actorId) return Result<ExportReportOutput>.Fail("请先登录", "UNAUTHENTICATED");
+
+        var now = clock.UtcNow;
+        var sheetNames = new[] { "总览与部门排行", "未参考人员名单", "高频错题Top", "成绩明细" };
+
+        // Sheet 1：任务汇总 + 部门排行
+        var counts = await reports.GetSummaryCountsAsync(uow.Db, taskId);
+        var snapshot = await reports.GetPublishedSnapshotAsync(uow.Db, taskId);
+        var scores = snapshot?.Items.Where(x => x.FinalScore.HasValue).Select(x => x.FinalScore!.Value).ToArray() ?? [];
+        var passScore = snapshot?.Release.PassScore;
+        var overviewRows = new List<ReportRow>
+        {
+            Row(("category", "任务"), ("name", task.Title), ("assigned", counts.AssignedCount),
+                ("completed", counts.CompletedCount),
+                ("average", scores.Length == 0 ? null : decimal.Round(scores.Average(), 2, MidpointRounding.AwayFromZero)),
+                ("passed", passScore.HasValue ? scores.Count(x => x >= passScore.Value) : null),
+                ("passRate", passScore.HasValue ? Ratio(scores.Count(x => x >= passScore.Value), scores.Length) : null))
+        };
+        var items = await reports.GetPublishedItemsAsync(uow.Db, [taskId], null, null, MaxRows + 1);
+        if (items.Count > MaxRows) return TooLarge<ExportReportOutput>();
+        foreach (var group in items.GroupBy(x => x.DepartmentId).OrderBy(x => x.Key))
+        {
+            var groupScores = group.Where(x => x.FinalScore.HasValue).Select(x => x.FinalScore!.Value).ToArray();
+            var passed = passScore.HasValue ? groupScores.Count(x => x >= passScore.Value) : (int?)null;
+            overviewRows.Add(Row(("category", "部门"), ("name", group.First().DepartmentName ?? group.Key.ToString()),
+                ("assigned", group.Count()), ("completed", groupScores.Length),
+                ("average", groupScores.Length == 0 ? null : decimal.Round(groupScores.Average(), 2, MidpointRounding.AwayFromZero)),
+                ("passed", passed), ("passRate", passed.HasValue ? Ratio(passed.Value, groupScores.Length) : null)));
+        }
+        var overviewTable = new ReportTable("总览与部门排行", now, PackOverviewColumns, overviewRows,
+            "任务汇总读取当前发布快照；部门排行按安排时的部门快照统计。");
+
+        // Sheet 2：未参考人员名单
+        IReadOnlyCollection<long>? allowed = scope.HasGlobalAccess(Permissions.ReportExport)
+            ? null : await scope.GetAccessibleDepartmentIdsAsync(Permissions.ReportExport);
+        var unstarted = await reports.GetUnstartedExamineesAsync(uow.Db, taskId, allowed, ct);
+        var unstartedTable = new ReportTable("未参考人员名单", now, PackUnstartedColumns,
+            unstarted.Select(x => Row(("departmentName", x.DepartmentName), ("displayName", x.DisplayName),
+                ("username", x.Username), ("assignmentStatus", x.AssignmentStatus), ("availableTo", x.AvailableTo))).ToArray(),
+            "仅列未撤回且尚无任何有效作答的安排，受当前数据范围约束。");
+
+        // Sheet 3：高频错题 Top
+        var questionResult = await BuildQuestionCoreAsync([taskId], null);
+        var topRows = new List<ReportRow>();
+        if (questionResult.IsSuccess && questionResult.Value is not null)
+        {
+            foreach (var row in questionResult.Value.Rows)
+            {
+                var accuracy = row.Values.GetValueOrDefault("accuracy");
+                if (accuracy is not decimal rate) continue;
+                var incorrect = row.Values.GetValueOrDefault("incorrectCount") is int count ? count : 0;
+                if (incorrect <= 0) continue;
+                var attemptCount = row.Values.GetValueOrDefault("attemptCount") is int attempts ? attempts : 0;
+                var stem = row.Values.GetValueOrDefault("stem")?.ToString() ?? "";
+                topRows.Add(Row(("stem", stem.Length > 80 ? stem[..80] + "…" : stem),
+                    ("questionType", row.Values.GetValueOrDefault("questionType")?.ToString() ?? ""),
+                    ("attemptCount", attemptCount), ("incorrectCount", incorrect),
+                    ("errorRate", decimal.Round(1m - rate, 4, MidpointRounding.AwayFromZero))));
+            }
+        }
+        var topTable = new ReportTable("高频错题Top", now, PackTopColumns,
+            topRows.OrderByDescending(x => (decimal?)x.Values.GetValueOrDefault("errorRate") ?? 0m)
+                .ThenByDescending(x => (int?)x.Values.GetValueOrDefault("incorrectCount") ?? 0)
+                .Take(20).ToArray(), "按错误率降序取前 20 题；未答与格式异常均计入错误。");
+
+        // Sheet 4：成绩明细（成绩未发布时给出空表与说明）
+        var detailResult = await BuildDatasetAsync(taskId, ReportTypes.Results, task);
+        var detailTable = detailResult.IsSuccess && detailResult.Value is not null
+            ? detailResult.Value
+            : new ReportTable("成绩明细", now, ResultColumns, [], "成绩尚未发布，当前无可导出的成绩明细。");
+
+        var totalRows = overviewTable.Rows.Count + unstartedTable.Rows.Count + topTable.Rows.Count + detailTable.Rows.Count;
+        byte[] content;
+        try
+        {
+            content = ReportFileWriter.WriteMultiSheetXlsx(
+            [
+                (sheetNames[0], overviewTable), (sheetNames[1], unstartedTable),
+                (sheetNames[2], topTable), (sheetNames[3], detailTable)
+            ]);
+        }
+        catch (InvalidDataException ex)
+        {
+            logger.LogWarning(ex, "汇报包生成失败。TaskId={TaskId}", taskId);
+            return Result<ExportReportOutput>.Fail("汇报包内容超出导出文件限制", "EXPORT_TOO_LARGE");
+        }
+
+        StoredExportFile stored;
+        try { stored = await storage.SaveExportAsync(content, ".xlsx", ct); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            logger.LogError(ex, "汇报包保存失败。TaskId={TaskId}", taskId);
+            return Result<ExportReportOutput>.Fail("汇报包保存失败", "EXPORT_FAILED");
+        }
+
+        ExportReportOutput? output = null;
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async db =>
+            {
+                var entity = new ReportExport
+                {
+                    TaskId = taskId, ReportType = ReportTypes.Summary, Format = "XLSX", FileKey = stored.RelativePath,
+                    FileName = $"ExamOps-领导汇报包-{now:yyyyMMddHHmmss}.xlsx", RowCount = totalRows,
+                    FilterJson = JsonSerializer.Serialize(new
+                    {
+                        pack = true,
+                        sheets = sheetNames
+                    }, JsonOptions),
+                    CreatedBy = actorId, CreatedAt = now, ExpiresAt = now.Add(exportRetention)
+                };
+                db.ReportExports.Add(entity);
+                await db.SaveChangesAsync();
+                output = new ExportReportOutput(entity.Id, entity.FileName,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    $"/api/v1/reports/exports/{entity.Id}", entity.ExpiresAt, entity.RowCount);
+                await audit.WriteAsync(db, clock, idempotency.BuildAuditContext(api, output), "report.export_pack", "ReportExport", entity.Id,
+                    after: new { entity.TaskId, sheets = sheetNames, entity.RowCount, entity.FileKey, entity.ExpiresAt });
+                outbox.Add(db, "report.export_pack", "ReportExport", entity.Id,
+                    new { taskId, sheets = sheetNames, exportId = entity.Id }, $"report-export-pack:{entity.Id}", now);
+                await db.SaveChangesAsync();
+            });
+        }
+        catch (Exception ex)
+        {
+            storage.DeleteExport(stored.RelativePath);
+            logger.LogError(ex, "汇报包导出事务失败。TaskId={TaskId}", taskId);
+            throw;
+        }
+        return Result<ExportReportOutput>.Ok(output!);
     }
 
     public async Task<Result<ExportDownload>> DownloadAsync(long exportId)
@@ -513,6 +654,16 @@ public sealed class ReportService(
         new("attemptNo", "答卷次数", ReportColumnKind.Integer), new("userId", "考生 ID", ReportColumnKind.Integer), new("userName", "考生"),
         new("eventType", "事件类型"), new("reason", "原因"), new("actorId", "操作者 ID", ReportColumnKind.Integer),
         new("actorName", "操作者"), new("occurredAt", "发生时间", ReportColumnKind.DateTime)];
+    private static readonly ReportColumn[] PackOverviewColumns =
+    [new("category", "维度"), new("name", "名称"), new("assigned", "应考/安排数", ReportColumnKind.Integer),
+        new("completed", "已完成/计分数", ReportColumnKind.Integer), new("average", "平均分", ReportColumnKind.Decimal),
+        new("passed", "及格数", ReportColumnKind.Integer), new("passRate", "及格率 (%)", ReportColumnKind.Percent)];
+    private static readonly ReportColumn[] PackUnstartedColumns =
+    [new("departmentName", "部门"), new("displayName", "姓名"), new("username", "账号"),
+        new("assignmentStatus", "分配状态"), new("availableTo", "截止时间", ReportColumnKind.DateTime)];
+    private static readonly ReportColumn[] PackTopColumns =
+    [new("stem", "题干摘要"), new("questionType", "题型"), new("attemptCount", "作答人数", ReportColumnKind.Integer),
+        new("incorrectCount", "错误人次", ReportColumnKind.Integer), new("errorRate", "错误率 (%)", ReportColumnKind.Percent)];
     private static readonly ReportColumn[] ResultColumns =
     [new("taskCode", "任务编码"), new("taskTitle", "任务名称"), new("releaseNo", "发布批次", ReportColumnKind.Integer),
         new("publishedAt", "发布时间", ReportColumnKind.DateTime), new("assignmentId", "安排 ID", ReportColumnKind.Integer),

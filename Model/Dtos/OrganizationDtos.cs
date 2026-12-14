@@ -43,3 +43,11 @@ public sealed record RoleRow(long Id, string Code, string Name, bool IsSystem, b
 public sealed record PermissionRow(long Id, string Code, string Name, string Module);
 
 public sealed record OrganizationSummary(int DepartmentCount, int UserCount, int ActiveUserCount, int RoleCount);
+
+/// <summary>临时密码仅在本次响应中返回内存值，绝不进入审计、日志或持久化字段。</summary>
+public sealed record ResetPasswordResult(
+    long UserId,
+    string Username,
+    string DisplayName,
+    string TemporaryPassword,
+    bool MustChangePassword);
