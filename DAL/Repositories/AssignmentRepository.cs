@@ -28,6 +28,61 @@ public sealed class AssignmentRepository(IClock clock)
         return new PagedResult<ExamAssignmentRow>(rows, total, query.PageIndex, query.PageSize);
     }
 
+    /// <summary>考中进度全量统计 + 未考全员名单；弹窗明细限 200 行，但不影响计数与催考名单的完整性。</summary>
+    public async Task<TaskProgressSummaryDto?> GetTaskProgressSummaryAsync(ExamDbContext db, long taskId,
+        IReadOnlyList<long>? accessibleDepartmentIds, IReadOnlyList<long>? assignedTaskIds)
+    {
+        var task = await db.ExamTasks.AsNoTracking().FirstOrDefaultAsync(x => x.Id == taskId);
+        if (task is null) return null;
+        var allowed = accessibleDepartmentIds?.ToArray();
+        var assigned = assignedTaskIds?.ToArray();
+        if (allowed is not null && !allowed.Contains(task.DepartmentId)
+            && !(assigned is not null && assigned.Contains(taskId))) return null;
+
+        var scoped = ScopedAssignments(db, accessibleDepartmentIds, assignedTaskIds)
+            .Where(x => x.TaskId == taskId && x.Status != AssignmentStatus.Revoked);
+
+        IQueryable<string?> CurrentStatus(IQueryable<ExamAssignment> source)
+            => from assignment in source
+               let status = db.ExamAttempts.AsNoTracking()
+                   .Where(a => a.AssignmentId == assignment.Id && a.Status != AttemptStatus.Voided)
+                   .OrderByDescending(a => a.Status == AttemptStatus.InProgress).ThenByDescending(a => a.AttemptNo)
+                   .ThenByDescending(a => a.Id).Select(a => (string?)a.Status).FirstOrDefault()
+               select status;
+
+        var statuses = CurrentStatus(scoped);
+        var totalCount = await scoped.CountAsync();
+        var notStartedCount = await statuses.CountAsync(x => x == null || x == "");
+        var inProgressCount = await statuses.CountAsync(x => x == AttemptStatus.InProgress);
+        var submittedCount = await statuses.CountAsync(x => x == "Submitted" || x == "AutoSubmitted" || x == "Graded");
+
+        // 排序直接用连接表的原始列，避免 EF 对含相关子查询的 DTO 投影再做 OrderBy 时无法翻译。
+        var notStartedItems = await (from assignment in scoped.Where(x => !db.ExamAttempts.AsNoTracking()
+                                         .Any(a => a.AssignmentId == x.Id && a.Status != AttemptStatus.Voided))
+                                     join user in db.Users.AsNoTracking() on assignment.UserId equals user.Id
+                                     join department in db.Departments.AsNoTracking() on assignment.DepartmentIdSnapshot equals department.Id
+                                     let status = db.ExamAttempts.AsNoTracking()
+                                         .Where(a => a.AssignmentId == assignment.Id && a.Status != AttemptStatus.Voided)
+                                         .OrderByDescending(a => a.Status == AttemptStatus.InProgress).ThenByDescending(a => a.AttemptNo)
+                                         .ThenByDescending(a => a.Id).Select(a => (string?)a.Status).FirstOrDefault()
+                                     orderby department.Name, user.DisplayName, assignment.Id
+                                     select new TaskProgressItemDto(assignment.Id, user.DisplayName, department.Name, assignment.Status, status))
+            .Take(5000).ToListAsync();
+        var displayRows = await (from assignment in scoped
+                                 join user in db.Users.AsNoTracking() on assignment.UserId equals user.Id
+                                 join department in db.Departments.AsNoTracking() on assignment.DepartmentIdSnapshot equals department.Id
+                                 let status = db.ExamAttempts.AsNoTracking()
+                                     .Where(a => a.AssignmentId == assignment.Id && a.Status != AttemptStatus.Voided)
+                                     .OrderByDescending(a => a.Status == AttemptStatus.InProgress).ThenByDescending(a => a.AttemptNo)
+                                     .ThenByDescending(a => a.Id).Select(a => (string?)a.Status).FirstOrDefault()
+                                 orderby department.Name, user.DisplayName, assignment.Id
+                                 select new TaskProgressItemDto(assignment.Id, user.DisplayName, department.Name, assignment.Status, status))
+            .Take(200).ToListAsync();
+
+        return new TaskProgressSummaryDto(task.Id, task.Title, task.AvailableTo, totalCount,
+            notStartedCount, inProgressCount, submittedCount, notStartedItems, displayRows, totalCount > 200);
+    }
+
     public Task<ExamAssignmentRow?> GetRowAsync(ExamDbContext db, long assignmentId,
         IReadOnlyList<long>? accessibleDepartmentIds, IReadOnlyList<long>? assignedTaskIds = null)
         => ProjectAssignments(db, ScopedAssignments(db, accessibleDepartmentIds, assignedTaskIds).Where(x => x.Id == assignmentId),

@@ -1,3 +1,5 @@
+using ExamOps.Model.Common;
+
 namespace ExamOps.Model.Dtos;
 
 public enum WorkflowStepState { Completed, Current, Upcoming }
@@ -158,3 +160,34 @@ public sealed record DashboardOverviewDto(
     bool CanReviewAttempts,
     bool CanPublishResults,
     bool CanViewReports);
+
+/// <summary>考中进度单行：名单明细与统计共用，绝不因弹窗展示上限而漏人。</summary>
+public sealed record TaskProgressItemDto(
+    long AssignmentId,
+    string DisplayName,
+    string DepartmentName,
+    string Status,
+    string? CurrentAttemptStatus);
+
+public sealed record TaskProgressSummaryDto(
+    long TaskId,
+    string TaskTitle,
+    DateTime AvailableTo,
+    int TotalCount,
+    int NotStartedCount,
+    int InProgressCount,
+    int SubmittedCount,
+    IReadOnlyList<TaskProgressItemDto> NotStartedItems,
+    IReadOnlyList<TaskProgressItemDto> DisplayRows,
+    bool RowsTruncated);
+
+/// <summary>一键复制的催考话术：自带考试名称、截止时间、直达链接与未考全员名单。</summary>
+public static class UrgeMessageFormatter
+{
+    public static string Build(string taskTitle, DateTime availableTo, string shareUrl,
+        IReadOnlyList<TaskProgressItemDto> notStarted)
+    {
+        var names = string.Join("、", notStarted.Select(x => $"{x.DisplayName}({x.DepartmentName})"));
+        return $"【催考提醒】考试《{taskTitle}》将于 {TimeFormat.Display(availableTo)} 截止，尚有 {notStarted.Count} 人未开始参考：{names}。请点击链接直达开考：{shareUrl}";
+    }
+}

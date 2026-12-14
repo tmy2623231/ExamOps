@@ -69,10 +69,18 @@ POSTGRES_PASSWORD=P@ssw0rd
 EXAMOPS_APP_DB_PASSWORD=P@ssw0rd
 # EXAMOPS_ADMIN_PASSWORD 为 8-128 位密码，未设置时默认 P@ssw0rd
 EXAMOPS_ADMIN_PASSWORD=P@ssw0rd
+
+# 可选：Outbox 群通知（企微 / 钉钉 / 飞书）。留空即零开销 No-Op，仅推送高价值事件脱敏摘要
+# EXAMOPS_WEBHOOK_URL=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=<机器人密钥>
+# EXAMOPS_WEBHOOK_FORMAT=auto
+# 可选：auto（按域名识别）/ wecom / dingtalk / feishu / generic
 ```
 
 > [!WARNING]
 > 启动脚本会拒绝任何空密码或包含 `CHANGE_ME`、`REPLACE_WITH`、`<` 等占位符的口令。`.env` 已被 `.gitignore` 与 `.dockerignore` 排除，切勿提交到代码仓库。
+
+> [!CAUTION]
+> `EXAMOPS_WEBHOOK_URL` 中常含群机器人的 `key` / `access_token`，属于凭据：只在 `.env` 或宿主环境注入，切勿写进 `docker-compose.yml`、镜像或任何入库文件；应用日志、控制台与 Outbox 的 `last_error` 均不会记录该地址。
 
 > [!TIP]
 > 若需在启动后补设自定义管理员密码，可执行 `docker compose run --rm -e EXAMOPS_ADMIN_PASSWORD='<8-128位密码>' examops --init-admin-if-empty` 补救（无需再写 `dotnet examops.dll` 前缀，容器入口脚本会自动透传参数）。

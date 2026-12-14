@@ -4,6 +4,7 @@ using ExamOps.DAL.Repositories;
 using ExamOps.Infra.Auth;
 using ExamOps.Infra.Background;
 using ExamOps.Infra.Logging;
+using ExamOps.Infra.Notifications;
 using ExamOps.Infra.Storage;
 using ExamOps.Infra.Verification;
 using ExamOps.Model.Common;
@@ -73,6 +74,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<StartupValidator>();
         services.AddSingleton(sp => new DatabaseBootstrapper(
             connection, environment, sp.GetRequiredService<ILogger<DatabaseBootstrapper>>()));
+        services.AddHttpClient("ExamOpsWebhook", client => client.Timeout = TimeSpan.FromSeconds(5));
+        services.AddSingleton<IOutboxNotifier, WebhookOutboxNotifier>();
         services.AddSingleton<IHostedService>(sp => new DataCleanupService(
             logRoot, exportRoot, tmpRoot,
             configuration.GetValue("Retention:LogDays", 30),

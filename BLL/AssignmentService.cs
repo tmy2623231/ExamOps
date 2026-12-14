@@ -34,6 +34,15 @@ public sealed class AssignmentService(
         return await assignments.GetPagedAsync(uow.Db, query with { PageIndex = Math.Max(1, query.PageIndex), PageSize = Math.Clamp(query.PageSize, 1, 100) }, allowed, assigned);
     }
 
+    public async Task<TaskProgressSummaryDto?> GetTaskProgressSummaryAsync(long taskId)
+    {
+        await currentUser.LoadAsync();
+        Require(Permissions.ExamAssignmentRead);
+        var allowed = await scope.GetAccessibleDepartmentIdsAsync(Permissions.ExamAssignmentRead);
+        var assigned = await scope.GetAssignedTaskIdsAsync(Permissions.ExamAssignmentRead);
+        return await assignments.GetTaskProgressSummaryAsync(uow.Db, taskId, allowed, assigned);
+    }
+
     public async Task<ExamAssignmentRow?> GetRowAsync(long assignmentId)
     {
         await currentUser.LoadAsync();

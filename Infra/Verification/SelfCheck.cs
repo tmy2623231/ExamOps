@@ -5,6 +5,7 @@ using ExamOps.Infra;
 using ExamOps.Infra.Auth;
 using ExamOps.Infra.Background;
 using ExamOps.Infra.Logging;
+using ExamOps.Infra.Notifications;
 using ExamOps.Infra.Ui;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
@@ -55,6 +56,7 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
         CheckR9Guards();
         CheckDefaultCredentialsAndSecretValidator();
         CheckDashboardWorkflow();
+        CheckR10Features();
         Console.WriteLine($"Self-check passed: {_checks} assertions.");
     }
 
@@ -401,6 +403,64 @@ public sealed class SelfCheck(IHostEnvironment environment, IClock clock)
             "workflow counts render live metrics instead of hard-coded text");
         Check(DashboardWorkflow.BuildSteps(null, null)[0].Count == "题库与随机抽题",
             "workflow falls back to guidance text when metrics are unavailable");
+    }
+
+    private void CheckR10Features()
+    {
+        Check(WebhookOutboxNotifier.DetectFormat("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=demo", null) == "wecom",
+            "webhook format detects wecom by host");
+        Check(WebhookOutboxNotifier.DetectFormat("https://oapi.dingtalk.com/robot/send?access_token=demo", null) == "dingtalk",
+            "webhook format detects dingtalk by host");
+        Check(WebhookOutboxNotifier.DetectFormat("https://open.feishu.cn/open-apis/bot/v2/hook/demo", null) == "feishu",
+            "webhook format detects feishu by host");
+        Check(WebhookOutboxNotifier.DetectFormat("https://open.larksuite.com/open-apis/bot/v2/hook/demo", null) == "feishu",
+            "webhook format detects larksuite as feishu");
+        Check(WebhookOutboxNotifier.DetectFormat("http://localhost:5089/hook", null) == "generic",
+            "webhook format falls back to generic for unknown hosts");
+        Check(WebhookOutboxNotifier.DetectFormat("https://qyapi.weixin.qq.com/hook", "generic") == "generic",
+            "explicit webhook format overrides host detection");
+        Check(WebhookOutboxNotifier.DetectFormat("http://localhost:5089/hook", "bogus") == "generic",
+            "invalid webhook format falls back to host detection");
+
+        static OutboxMessage Message(string type, string payload) => new()
+        {
+            Type = type, AggregateType = "ExamTask", AggregateId = 7, PayloadJson = payload, EventKey = "self-check"
+        };
+        const string payload = "{\"taskId\":7,\"title\":\"期末测评\",\"endedAssignmentCount\":3,\"secret\":\"hidden-key\"}";
+        var closed = Message("exam_task.closed", payload);
+        var wecom = WebhookOutboxNotifier.BuildPayloadJson("wecom", closed, "https://exam.example.com/base?token=leak")!;
+        Check(wecom.Contains("\"msgtype\":\"markdown\"") && wecom.Contains("期末测评") && wecom.Contains("3 条"),
+            "wecom payload carries a markdown Chinese summary");
+        Check(!wecom.Contains("hidden-key") && !wecom.Contains("token=leak"),
+            "webhook payload never carries payload secrets or public-url tokens");
+        Check(wecom.Contains("https://exam.example.com/exams/my?taskId=7"),
+            "webhook link keeps only the public origin");
+        var dingtalk = WebhookOutboxNotifier.BuildPayloadJson("dingtalk", closed, null)!;
+        Check(dingtalk.Contains("\"title\"") && dingtalk.Contains("\"text\""),
+            "dingtalk payload carries title and text");
+        var feishu = WebhookOutboxNotifier.BuildPayloadJson("feishu", closed, null)!;
+        Check(feishu.Contains("\"msg_type\":\"text\"") && feishu.Contains("\"text\""),
+            "feishu payload is a plain text message");
+        var generic = WebhookOutboxNotifier.BuildPayloadJson("generic", closed, null)!;
+        Check(generic.Contains("\"event\":\"exam_task.closed\"") && generic.Contains("\"taskId\":7"),
+            "generic payload is a structured event");
+        Check(WebhookOutboxNotifier.BuildPayloadJson("wecom", Message("report.exported", "{}"), null) is null,
+            "internal detail events skip webhook delivery");
+        Check(WebhookOutboxNotifier.BuildPayloadJson("wecom", Message("exam_result.published", "{\"taskId\":7}"), null) is not null,
+            "result published is a high-value event");
+        Check(WebhookOutboxNotifier.BuildPayloadJson("unknown", closed, null) is null,
+            "unknown webhook format yields no payload");
+
+        var deadline = new DateTime(2026, 6, 15, 10, 0, 0, DateTimeKind.Unspecified);
+        var urge = UrgeMessageFormatter.Build("期末测评", deadline, "https://exam.example.com/exams/my?taskId=7",
+        [
+            new TaskProgressItemDto(1, "张三", "教研室", "Pending", null),
+            new TaskProgressItemDto(2, "李四", "教研室", "Pending", null)
+        ]);
+        Check(urge.Contains("《期末测评》") && urge.Contains(TimeFormat.Display(deadline))
+                && urge.Contains("尚有 2 人未开始参考") && urge.Contains("张三(教研室)、李四(教研室)")
+                && urge.Contains("https://exam.example.com/exams/my?taskId=7"),
+            "urge message carries exam title, deadline, direct link and the full not-started list");
     }
 
     private static bool ThrowsInvalidOperation(Action action)

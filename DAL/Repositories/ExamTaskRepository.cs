@@ -2,6 +2,7 @@ using ExamOps.DAL;
 using ExamOps.Model.Common;
 using ExamOps.Model.Dtos;
 using ExamOps.Model.Entities;
+using ExamOps.Model.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOps.DAL.Repositories;
@@ -113,6 +114,18 @@ public sealed class ExamTaskRepository
         => await db.ExamTaskStaffs.AsNoTracking()
             .Where(x => x.UserId == userId && staffRoles.Contains(x.StaffRole))
             .Select(x => x.TaskId).Distinct().ToListAsync();
+
+    /// <summary>到期且无进行中作答的已发布任务 ID（到期自动关考扫描候选，判定细节由 BLL 复核）。</summary>
+    public async Task<IReadOnlyList<long>> GetExpiredPublishedTaskIdsAsync(ExamDbContext db, DateTime localCutoff, int limit)
+    {
+        // available_to 为 timestamp without time zone（本地墙上时间），参数统一为 Unspecified 才能正确比较。
+        var cutoff = DateTime.SpecifyKind(localCutoff, DateTimeKind.Unspecified);
+        return await db.ExamTasks.AsNoTracking()
+            .Where(x => x.Status == ExamTaskStatus.Published && x.AvailableTo <= cutoff
+                && !db.ExamAssignments.AsNoTracking().Any(a => a.TaskId == x.Id
+                    && db.ExamAttempts.AsNoTracking().Any(t => t.AssignmentId == a.Id && t.Status == AttemptStatus.InProgress)))
+            .OrderBy(x => x.Id).Take(limit).Select(x => x.Id).ToListAsync();
+    }
 
     /// <summary>成绩未发布且发布策略已满足的任务 ID（自动发布扫描候选，判定细节由 BLL 复核）。</summary>
     public async Task<IReadOnlyList<long>> GetAutoPublishCandidateIdsAsync(ExamDbContext db, int limit)

@@ -1,8 +1,11 @@
 ﻿@page "/"
+@using Microsoft.Extensions.Configuration
 @attribute [Authorize]
 @inject DashboardService Dashboard
 @inject AssignmentService Assignments
 @inject ICurrentUser CurrentUser
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
 @inject IClock Clock
 @inject IJSRuntime JS
 @inject ExamOps.Infra.Ui.ToastService Toasts
@@ -433,29 +436,30 @@ else
             {
                 <div class="loading-state"><span class="spinner" aria-hidden="true"></span>正在读取考生参考进度…</div>
             }
-            else if (_progressRows.Count == 0)
+            else if (_progress is null || _progress.TotalCount == 0)
             {
                 <EmptyState Title="暂无已下发考生" Description="该考试任务尚未下发给任何考生。" IconName="users" />
             }
             else
             {
-                var notStarted = _progressRows.Where(r => r.CurrentAttemptStatus is null or "").ToList();
-                var inProgress = _progressRows.Where(r => r.CurrentAttemptStatus == "InProgress").ToList();
-                var submitted = _progressRows.Where(r => r.CurrentAttemptStatus is "Submitted" or "AutoSubmitted" or "Graded").ToList();
                 <div class="dash-urge-bar">
-                    <span class="badge badge-warning">未开始 @notStarted.Count 人</span>
-                    <span class="badge badge-info">作答中 @inProgress.Count 人</span>
-                    <span class="badge badge-success">已交卷 @submitted.Count 人</span>
-                    @if (notStarted.Count > 0)
+                    <span class="badge badge-warning">未开始 @_progress.NotStartedCount 人</span>
+                    <span class="badge badge-info">作答中 @_progress.InProgressCount 人</span>
+                    <span class="badge badge-success">已交卷 @_progress.SubmittedCount 人</span>
+                    @if (_progress.NotStartedCount > 0)
                     {
-                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => CopyUrgeListAsync(notStarted)">一键复制未考名单（催考）</button>
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="CopyUrgeListAsync">一键复制未考名单（催考）</button>
                     }
                 </div>
+                @if (_progress.RowsTruncated)
+                {
+                    <p class="field-hint">下方仅展示前 @_progress.DisplayRows.Count 条明细（共 @_progress.TotalCount 人），其余请点击「打开完整分配管理」查看；催考名单已包含全部未考考生。</p>
+                }
                 <div class="table-wrap" tabindex="0">
                     <table class="table">
                         <thead><tr><th>考生</th><th>部门</th><th>安排状态</th><th>当前答卷</th></tr></thead>
                         <tbody>
-                            @foreach (var row in _progressRows)
+                            @foreach (var row in _progress.DisplayRows)
                             {
                                 <tr>
                                     <td><strong>@row.DisplayName</strong></td>
@@ -496,7 +500,7 @@ else
     private bool _progressOpen;
     private bool _progressLoading;
     private DashboardTaskItem? _progressTask;
-    private IReadOnlyList<ExamAssignmentRow> _progressRows = [];
+    private TaskProgressSummaryDto? _progress;
 
     private IReadOnlyList<WorkflowStepItem> WorkflowSteps
         => DashboardWorkflow.BuildSteps(_data?.QuestionMetrics, _data?.ExamMetrics);
@@ -513,11 +517,10 @@ else
         _progressTask = task;
         _progressOpen = true;
         _progressLoading = true;
-        _progressRows = [];
+        _progress = null;
         try
         {
-            var paged = await Assignments.GetPagedAsync(new AssignmentQuery(task.Id, null, null, 1, 100));
-            _progressRows = paged.Items.Where(x => x.Status != "Revoked").ToList();
+            _progress = await Assignments.GetTaskProgressSummaryAsync(task.Id);
         }
         catch (Exception ex)
         {
@@ -527,18 +530,22 @@ else
         finally { _progressLoading = false; }
     }
 
-    private async Task CopyUrgeListAsync(IReadOnlyList<ExamAssignmentRow> notStarted)
+    private async Task CopyUrgeListAsync()
     {
-        var names = string.Join("、", notStarted.Select(x => $"{x.DisplayName}({x.DepartmentName})"));
-        var text = $"【催考提醒】考试《{_progressTask?.Title}》尚未开始参考名单（共 {notStarted.Count} 人）：{names}";
+        if (_progress is null || _progress.NotStartedCount == 0) return;
+        var publicUrl = Environment.GetEnvironmentVariable("EXAMOPS_PUBLIC_URL");
+        if (string.IsNullOrWhiteSpace(publicUrl)) publicUrl = Configuration["App:PublicBaseUrl"];
+        if (string.IsNullOrWhiteSpace(publicUrl)) publicUrl = Navigation.BaseUri;
+        var shareUrl = publicUrl.TrimEnd('/') + $"/exams/my?taskId={_progress.TaskId}";
+        var text = UrgeMessageFormatter.Build(_progress.TaskTitle, _progress.AvailableTo, shareUrl, _progress.NotStartedItems);
         try
         {
             await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
-            await Toasts.SuccessAsync("未参考名单已复制", $"共 {notStarted.Count} 人，可直接粘贴到工作群催考");
+            await Toasts.SuccessAsync("催考话术已复制", $"含考试名称、截止时间、直达链接与全部 {_progress.NotStartedCount} 位未考考生，可直接粘贴到工作群");
         }
         catch
         {
-            await Toasts.InfoAsync("未参考名单", text);
+            await Toasts.InfoAsync("催考话术", text);
         }
     }
 

@@ -13,6 +13,8 @@ public sealed class ExamBackgroundService(
             using var scope = scopeFactory.CreateScope();
             await scope.ServiceProvider.GetRequiredService<ExamMaintenanceService>().SynchronizeAssignmentsAsync();
             await scope.ServiceProvider.GetRequiredService<ExamAttemptService>().AutoSubmitDueAsync();
+            // 同轮先超时交卷、再到期关考并把未考安排置为 Expired，紧接着让 AfterClose 自动放榜。
+            await scope.ServiceProvider.GetRequiredService<ExamMaintenanceService>().AutoCloseExpiredTasksAsync();
             await scope.ServiceProvider.GetRequiredService<ResultReleaseService>().TryAutoPublishDueAsync();
             await scope.ServiceProvider.GetRequiredService<OutboxConsumerService>().ProcessDueAsync();
         }
